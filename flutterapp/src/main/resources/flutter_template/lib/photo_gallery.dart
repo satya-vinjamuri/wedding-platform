@@ -29,10 +29,14 @@ class DriveGalleryScreen extends StatefulWidget {
 }
 
 class _DriveGalleryScreenState extends State<DriveGalleryScreen> {
-  // TODO(security): this key is bundled into the client app. Move gallery
-  // fetches behind a server-side proxy/Cloud Function before shipping, so
-  // the Drive API key never ships inside the app binary.
-  static const String _apiKey = 'AIzaSyCQ_bDNPRmrL5ScIJi7ypUQ-vpA5E9UveU';
+  // Gallery fetches go through a server-side proxy (app-generator's
+  // /api/gallery/:folderId) so the Drive API key lives only in that
+  // server's environment and never ships inside the app binary. The key
+  // that used to be hardcoded here was flagged by Google as a publicly
+  // exposed/abused credential and must be rotated in the GCP console —
+  // do not put a Drive API key back in client code.
+  static const String _galleryProxyBaseUrl =
+      'https://wedding-platform.onrender.com/api/gallery';
 
   List<String>? imageUrls;
   bool isFetching = false;
@@ -58,20 +62,15 @@ class _DriveGalleryScreenState extends State<DriveGalleryScreen> {
     if (isFetching || folderId == null) return;
     setState(() => isFetching = true);
 
-    final url = 'https://www.googleapis.com/drive/v3/files?q='
-        "'$folderId'+in+parents+and+mimeType+contains+'image/'"
-        '&key=$_apiKey&fields=files(id,name)';
+    final url = '$_galleryProxyBaseUrl/$folderId';
 
     try {
       final response = await http.get(Uri.parse(url));
       if (response.statusCode == 200) {
         final data = json.decode(response.body);
-        final files = data['files'] as List;
+        final urls = (data['imageUrls'] as List?) ?? [];
 
-        cachedImageUrls = files
-            .map<String>((file) =>
-                'https://drive.google.com/uc?export=view&id=${file['id']}')
-            .toList();
+        cachedImageUrls = urls.map<String>((u) => u as String).toList();
         _cachedForFolderId = folderId;
 
         if (mounted) {

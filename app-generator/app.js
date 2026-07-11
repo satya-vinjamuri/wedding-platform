@@ -1,10 +1,21 @@
+console.log('[debug] app.js starting');
 const express = require('express');
+console.log('[debug] required express');
 const cors = require('cors');
+console.log('[debug] required cors');
 const weddingRoute = require('./routes/wedding');
+console.log('[debug] required routes/wedding');
+const galleryRoute = require('./routes/gallery');
+console.log('[debug] required routes/gallery');
+const rsvpRoute = require('./routes/rsvp');
+console.log('[debug] required routes/rsvp');
 const { sendBlastNotification } = require('./routes/sendNotification'); // ✅ Import the correct function
+console.log('[debug] required routes/sendNotification');
 require('dotenv').config();
+console.log('[debug] dotenv configured');
 
 const app = express();
+console.log('[debug] express app created');
 
 // ✅ Allow preflight and dynamic origin handling
 // const allowedOrigins = [
@@ -33,7 +44,7 @@ const app = express();
 
 app.use(cors({
   origin: ['http://localhost:3000', 'https://wedding-platform-zeta.vercel.app', 'https://master.d23l4mo9odzywu.amplifyapp.com/', 'https://www.weddesigner.io/'],
-  methods: ['POST'],
+  methods: ['GET', 'POST'],
 }));
 
 
@@ -63,8 +74,14 @@ app.post('/send-blast', async (req, res) => {
 // app now reads WeddingConfig from Firestore at runtime instead of being
 // compiled per couple. See REFACTOR_ROADMAP.md Phase 7.
 app.use('/api/wedding', weddingRoute); // ✅ Wedding API route — still used by the public web site
+app.use('/api/gallery', galleryRoute); // Server-side proxy for the Drive gallery — see routes/gallery.js
+// Firestore-backed RSVP API — replaces the old shared Google Apps Script /
+// Google Sheets flow. See routes/rsvp.js.
+app.use('/api/rsvp', rsvpRoute);
 
+console.log('[debug] routes mounted, about to listen');
 const PORT = process.env.PORT || 4000;
 app.listen(PORT, () => {
   console.log(`🚀 Server is running on port ${PORT}`);
 });
+console.log('[debug] app.listen() call returned');

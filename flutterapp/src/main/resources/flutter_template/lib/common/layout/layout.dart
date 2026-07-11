@@ -6,6 +6,7 @@ import 'package:flutter_template/our_family.dart';
 import 'package:flutter_template/photo_gallery.dart';
 import 'package:flutter_template/wedding_party.dart';
 import 'package:flutter_template/registry.dart';
+import 'package:flutter_template/rsvpForm.dart';
 import 'package:flutter_template/providers/wedding_config_provider.dart';
 
 /// A single entry in the bottom navigation bar.
@@ -38,6 +39,8 @@ class Layout extends StatelessWidget {
         _NavItem(icon: Icons.calendar_today, screenBuilder: () => const ItineraryScreen()),
       if (config?.enableWeddingParty ?? false)
         _NavItem(icon: Icons.groups, screenBuilder: () => const WeddingPartyScreen()),
+      if (config?.enableRSVP ?? true)
+        _NavItem(icon: Icons.event_available, screenBuilder: () => const RSVPFormScreen()),
       if (config?.enableRegistry ?? false)
         _NavItem(icon: Icons.card_giftcard, screenBuilder: () => const RegistryScreen()),
       if (config?.enableSettings ?? true)

@@ -147,68 +147,16 @@ const SaveTheDate: React.FC<SaveTheDateProps> = ({
 
                 {/* Right Column */}
                 <div className="space-y-8 py-8">
-                    {/* RSVP Google Sheet */}
+                    {/* RSVP guest management now lives in the Admin tab after the
+                        site is published — no Google Sheet setup needed here. */}
                     {form.enableRSVP && (
                         <div>
-                            <div className="flex items-center gap-2">
-                                {/* ✅ 1. Updated Label */}
-                                <Label className="text-black font-bold text-lg pb-6 pt-6 flex items-center gap-2">
-                                    RSVP Link (Google Sheets Only)
-                                    {/* ✅ 6. Google Sheets Icon */}
-                                    <img
-                                        src="https://www.gstatic.com/images/icons/material/system/1x/description_black_24dp.png"
-                                        alt="Google Sheets"
-                                        className="w-4 h-4"
-                                    />
-                                </Label>
-                                <button
-                                    type="button"
-                                    onClick={() => setShowTooltip(!showTooltip)}
-                                    className="text-white bg-gray-500 rounded-full px-2 text-xs font-bold"
-                                >
-                                    ?
-                                </button>
-                                {showTooltip && (
-                                    <div className="absolute mt-[-450px] sm:mt-1 sm:left-auto sm:right-0 z-10 w-[90vw] sm:w-[280px] p-3 bg-black text-white text-sm rounded shadow-lg whitespace-pre-line break-words">
-                                        Paste a link to your RSVP Google Sheet.<br />
-                                        ✅ Must be a Google Sheet URL<br />
-                                        ✅ Set sharing to "Anyone with the link can view"<br /><br />
-
-                                        <strong>Event Code Key:</strong><br />
-                                        E = Everything<br />
-                                        W = Wedding Ceremony<br />
-                                        R = Reception<br />
-                                        S = Sangeet<br />
-                                        M = Mehndi<br />
-                                        BH = Bride's Haldi<br />
-                                        GH = Groom's Haldi<br /><br />
-
-                                        📄 Example: <em>WRSM</em> = Wedding, Reception, Sangeet, Mehndi<br /><br />
-
-                                        <a
-                                            href="https://docs.google.com/spreadsheets/d/14ix2DR7w22KQIswNKK5AAA4T5XYaFeQq5W6_G1wCPNg/edit?usp=sharing"
-                                            target="_blank"
-                                            className="underline text-pink-300 hover:text-pink-100"
-                                        >
-                                            View RSVP Template
-                                        </a>
-                                    </div>
-                                )}
-                            </div>
-
-                            {/* ✅ 2. Placeholder Guidance, ✅ 3. Validation-ready */}
-                            <Input
-                                placeholder="e.g. https://docs.google.com/spreadsheets/d/your-sheet-id"
-                                value={form.rsvpSheetUrl}
-                                onChange={(e) => handleChange("rsvpSheetUrl", e.target.value)}
-                                className="bg-beige text-black border border-pink-300 px-4 py-2 w-full"
-                                disabled={isSubmitted || form?.zipGenerated}
-                            />
-
-                            {/* Optional: Validation message if needed */}
-                            {form.rsvpSheetUrl && !form.rsvpSheetUrl.includes("docs.google.com/spreadsheets") && (
-                                <p className="text-sm text-red-600 mt-2">Please enter a valid Google Sheets URL.</p>
-                            )}
+                            <Label className="text-black font-bold text-lg pb-6 pt-6 flex items-center gap-2">
+                                RSVP
+                            </Label>
+                            <p className="text-sm text-gray-700">
+                                You'll add and manage your guest list from the Admin tab on your wedding site once it's published — no spreadsheet needed.
+                            </p>
                         </div>
                     )}
 

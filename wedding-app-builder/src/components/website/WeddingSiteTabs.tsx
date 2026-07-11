@@ -11,20 +11,15 @@ import Admin from './Admin';
 export default function WeddingSiteTabs({ data }: { data: any }) {
     const [activeTab, setActiveTab] = useState("saveTheDate");
     const [menuOpen, setMenuOpen] = useState(false);
-    const [rsvpSheetUrl, setRSVPUrl] = useState<string>('');
     const [eventSummary, setEventSummary] = useState<any[]>([]);
     const [eventList, setEventList] = useState<any[]>([]);
     const { user } = useAuth();
 
-    useEffect(() => {
-        if (data?.rsvpSheetUrl) {
-            setRSVPUrl(data.rsvpSheetUrl);
-        }
-    }, [data?.rsvpSheetUrl]);
+    const slug: string = data?.websiteSlug || '';
 
     useEffect(() => {
         fetchRSVPData();
-    }, []);
+    }, [slug]);
 
     useEffect(() => {
         const savedTab = localStorage.getItem("activeTab");
@@ -46,116 +41,23 @@ export default function WeddingSiteTabs({ data }: { data: any }) {
         user && { id: 'admin', label: 'Admin' },
     ].filter(Boolean);
 
+    // Pulls per-event RSVP counts from the Firestore-backed RSVP API
+    // (app-generator's /api/rsvp/:slug/summary) instead of parsing a Google
+    // Sheet client-side.
     const fetchRSVPData = async () => {
+        if (!slug) return;
+
         try {
-            function extractSheetId(url: string): string | null {
-                const match = url.match(/\/d\/([a-zA-Z0-9-_]+)/);
-                return match ? match[1] : null;
-            }
+            const res = await fetch(`/api/rsvp/summary?slug=${encodeURIComponent(slug)}`);
+            const data = await res.json();
+            const summaryArray = data.summary || [];
 
-            const EVENT_CODE_MAP: Record<string, string> = {
-                W: 'WeddingCeremony',
-                R: 'Reception',
-                S: 'Sangeet',
-                M: 'Mehndi',
-                BH: 'BrideHaldi',
-                GH: 'GroomHaldi',
-                V: 'Vidhi',
-                B: 'Baraat',
-                K: 'Kanyadaan',
-                MP: 'MangalPheras',
-                SD: 'SindoorDaan',
-                MS: 'Mangalsutra',
-                GR: 'GrahShanti',
-                VP: 'VarmalaPhoolMala',
-                AN: 'Antrapat',
-                KY: 'KashiYatra',
-                MM: 'MaalaiMaatral',
-                ST: 'Sthaalipaakam',
-                SN: 'Snathakam',
-                G: 'GrihaPravesh',
-                MD: 'MoohDikhai',
-                PF: 'PagPhera',
-                SV: 'SatyanarayanKatha',
-                SR: 'SuhaagRaat',
-                DR: 'DwarRokai',
-                T: 'Tilak',
-                N: 'NischayTamulam',
-                L: 'LaganLikhai',
-                E: 'Engagement',
-                RK: 'Roka',
-                CH: 'Chooda',
-                KL: 'Kalire',
-                JP: 'JaanPrasthan',
-                JPJ: 'Jaimala',
-                HB: 'Haldi',
-            };
-
-
-            const id = extractSheetId(data.rsvpSheetUrl);
-            const eventsResponse = await fetch(`/api/rsvp/events?sheetId=${id}`);
-            const eventsData = await eventsResponse.json();
-            const weddingEvents: string[] = eventsData.WeddingEvents;
-
-            const summaryMap: Record<string, { confirmed: number; notResponded: number; notAttending: number }> = {};
-
-            for (const eventName of weddingEvents) {
-                summaryMap[eventName] = { confirmed: 0, notResponded: 0, notAttending: 0 };
-            }
-
-            const res = await fetch(`/api/rsvp/lookup?sheetId=${id}`);
-            const rawData = await res.json();
-
-            if (Array.isArray(rawData)) {
-                for (const guest of rawData) {
-                    const codes = (guest.EventsConfirmed || '').split(',').map((code: string) => code.trim());
-                    const status = guest.RSVPStatus;
-                    const guestsAttending = parseInt(guest.GuestsAttending, 10) || 0;
-                    const allowedGuests = parseInt(guest.AllowedGuests, 10) || 0;
-
-                    const expandedCodes = codes.includes('E')
-                        ? Object.keys(EVENT_CODE_MAP).filter((k) => k !== 'E')
-                        : codes;
-
-                    const missingGuests = allowedGuests - guestsAttending;
-
-                    for (const code of expandedCodes) {
-                        const name = EVENT_CODE_MAP[code];
-                        if (!name || !summaryMap[name]) continue;
-
-                        if (status === 'Confirmed') {
-                            summaryMap[name].confirmed += guestsAttending;
-                            if (missingGuests > 0) {
-                                summaryMap[name].notAttending += missingGuests;
-                            }
-                        } else if (status === 'Not Responded') {
-                            summaryMap[name].notResponded += allowedGuests;
-                        } else if (status === 'Not Attending') {
-                            summaryMap[name].notAttending += allowedGuests;
-                        }
-                    }
-                }
-            } else {
-                console.error("Invalid guest data:", rawData);
-            }
-
-            const events = Object.keys(summaryMap).filter((eventName) => eventName !== 'Event' && eventName !== 'AllEvents');
-
-            const summaryArray = Object.entries(summaryMap).map(([eventName, counts]) => ({
-                eventName,
-                ...counts,
-            })).filter(({ eventName }) => eventName !== 'Event' && eventName !== 'AllEvents');
-
-            console.log("events", events);
-            console.log("summaryArray", summaryArray);
-            setEventList(events);
+            setEventList(summaryArray.map((s: any) => s.eventName));
             setEventSummary(summaryArray);
         } catch (err) {
             console.error("Error fetching RSVP data:", err);
         }
     };
-
-    console.log("data, eventList, eventSummary", data, eventList, eventSummary);
     return (
         <div className="w-full min-h-screen max-w-4xl mx-auto ">
             <div className="border-b mb-4">
@@ -196,7 +98,7 @@ export default function WeddingSiteTabs({ data }: { data: any }) {
 
             <div className="mt-4">
                 {activeTab === 'saveTheDate' && data.enableSaveDate && <Home form={data} />}
-                {activeTab === 'rsvp' && data.enableRSVP && <RSVP rsvpSheetUrl={rsvpSheetUrl} />}
+                {activeTab === 'rsvp' && data.enableRSVP && <RSVP slug={slug} />}
                 {activeTab === 'events' && data.enableItinerary && <Events form={data} />}
                 {activeTab === 'story' && data.enableStory && (
                     <div className="space-y-4">
@@ -232,7 +134,8 @@ export default function WeddingSiteTabs({ data }: { data: any }) {
                 {activeTab === 'contact' && data.contactInfo?.length > 0 && <Contact form={data} />}
                 {activeTab === 'admin' && user && (
                     <Admin
-                        rsvpSheetUrl={rsvpSheetUrl}
+                        slug={slug}
+                        weddingEvents={data.weddingEvents || []}
                         eventSummary={eventSummary}
                         refreshRSVP={fetchRSVPData}
                         eventList={eventList}

@@ -2,6 +2,8 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:google_fonts/google_fonts.dart';
+import 'package:provider/provider.dart';
+import 'package:flutter_template/providers/wedding_config_provider.dart';
 
 class RSVPFormScreen extends StatefulWidget {
   const RSVPFormScreen({super.key});
@@ -15,99 +17,103 @@ class _RSVPFormScreenState extends State<RSVPFormScreen> {
   final nameController = TextEditingController();
   final phoneController = TextEditingController();
 
+  // RSVP reads/writes go through app-generator's Firestore-backed proxy —
+  // see app-generator/routes/rsvp.js. This replaces the old approach of
+  // every couple's app hitting the same hardcoded Google Apps Script URL.
+  static const String _rsvpProxyBaseUrl =
+      'https://wedding-platform.onrender.com/api/rsvp';
+
+  String? guestId;
   int? allowedGuests;
+  List<String> invitedEvents = [];
+  Map<String, String> eventResponses = {};
   int selectedGuestCount = 1;
+  bool smsOptIn = false;
   bool isFound = false;
   bool isConfirmed = false;
   String statusMessage = '';
   bool loading = false;
-  String? attendanceChoice;
-
-  // This URL will be injected by the backend with the correct sheet ID
-  final String googleScriptUrl =
-      'https://script.google.com/macros/s/{{SHEET_ID}}/exec';
 
   Future<void> lookupGuest() async {
+    final slug = context.read<WeddingConfigProvider>().currentSlug;
+    if (slug == null) {
+      setState(() => statusMessage = 'Unable to find this wedding. Please try again.');
+      return;
+    }
+
     setState(() {
       loading = true;
       isFound = false;
       isConfirmed = false;
-      attendanceChoice = null;
-      allowedGuests = null;
+      statusMessage = '';
     });
 
+    final name = Uri.encodeQueryComponent(nameController.text.trim());
+    final phone = Uri.encodeQueryComponent(phoneController.text.trim());
+    final url = '$_rsvpProxyBaseUrl/$slug/lookup?name=$name&phone=$phone';
+
     try {
-      final response = await http.get(Uri.parse(googleScriptUrl));
+      final response = await http.get(Uri.parse(url));
+      final data = jsonDecode(response.body);
+
       if (response.statusCode == 200) {
-        final List<dynamic> users = jsonDecode(response.body);
-
-        final guest = users.firstWhere(
-          (user) =>
-              user['Name']?.toString().toLowerCase().trim() ==
-                  nameController.text.trim().toLowerCase() &&
-              user['Phone']?.toString().replaceAll(RegExp(r'\s+'), '') ==
-                  phoneController.text.trim().replaceAll(RegExp(r'\s+'), ''),
-          orElse: () => null,
-        );
-
-        if (guest != null) {
-          setState(() {
-            isFound = true;
-            allowedGuests = int.tryParse(guest['AllowedGuests'].toString());
-            selectedGuestCount = 1;
-            statusMessage = guest['RSVPStatus'] ?? 'Pending';
-            isConfirmed = statusMessage == 'Confirmed';
-          });
-        } else {
-          statusMessage = "Guest not found. Please check your details.";
-        }
+        setState(() {
+          guestId = data['id'];
+          allowedGuests = (data['allowedGuests'] as num?)?.toInt() ?? 1;
+          invitedEvents = List<String>.from(data['invitedEvents'] ?? []);
+          eventResponses = Map<String, String>.from(
+            (data['eventResponses'] as Map?)?.map((k, v) => MapEntry(k.toString(), v.toString())) ?? {},
+          );
+          selectedGuestCount = (data['guestsAttending'] as num?)?.toInt() ?? 1;
+          if (selectedGuestCount < 1) selectedGuestCount = 1;
+          isFound = true;
+        });
       } else {
-        statusMessage = "Server error: ${response.statusCode}";
+        statusMessage = data['error'] ?? 'Guest not found. Please check your details.';
       }
     } catch (e) {
-      statusMessage = "Unexpected error: $e";
+      statusMessage = 'Unexpected error: $e';
     }
 
     setState(() => loading = false);
   }
 
   Future<void> confirmRSVP() async {
+    final slug = context.read<WeddingConfigProvider>().currentSlug;
+    if (slug == null || guestId == null) return;
+
     setState(() => loading = true);
 
-    final name = nameController.text.trim();
-    final phone = phoneController.text.trim();
-
+    final anyYes = eventResponses.values.any((v) => v == 'yes');
     final body = jsonEncode({
-      'name': name,
-      'phone': phone,
-      'rsvp': attendanceChoice == "yes",
-      'guestsAttending': attendanceChoice == "yes" ? selectedGuestCount : 0
+      'guestId': guestId,
+      'eventResponses': eventResponses,
+      'guestsAttending': anyYes ? selectedGuestCount : 0,
+      'smsOptIn': smsOptIn,
     });
 
     try {
       final response = await http.post(
-        Uri.parse(googleScriptUrl),
+        Uri.parse('$_rsvpProxyBaseUrl/$slug/submit'),
         headers: {'Content-Type': 'application/json'},
         body: body,
       );
 
       if (response.statusCode == 200) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text("Thank you for confirming your RSVP!"),
-            backgroundColor: Colors.black,
-          ),
-        );
-        Navigator.pop(context);
+        if (mounted) {
+          setState(() => isConfirmed = true);
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text("Thank you for confirming your RSVP!"),
+              backgroundColor: Colors.black,
+            ),
+          );
+        }
       } else {
-        setState(() {
-          statusMessage = "Error submitting RSVP: ${response.statusCode}";
-        });
+        setState(() => statusMessage = "Error submitting RSVP: ${response.statusCode}");
       }
     } catch (e) {
-      setState(() {
-        statusMessage = "Unexpected error: $e";
-      });
+      setState(() => statusMessage = "Unexpected error: $e");
     }
 
     setState(() => loading = false);
@@ -201,7 +207,7 @@ class _RSVPFormScreenState extends State<RSVPFormScreen> {
                       ),
                     ],
                     const SizedBox(height: 24),
-                    if (isFound && allowedGuests != null && !isConfirmed) ...[
+                    if (isFound && !isConfirmed) ...[
                       Text(
                         nameController.text.trim() +
                             ((allowedGuests ?? 0) > 1 ? ' and family' : ''),
@@ -211,30 +217,36 @@ class _RSVPFormScreenState extends State<RSVPFormScreen> {
                         ),
                       ),
                       const SizedBox(height: 20),
-                      const Text('Will you be attending?',
-                          style: TextStyle(
-                              fontSize: 18, fontWeight: FontWeight.w500)),
-                      const SizedBox(height: 8),
-                      Row(
-                        children: [
-                          Radio<String>(
-                            value: 'yes',
-                            groupValue: attendanceChoice,
-                            onChanged: (value) =>
-                                setState(() => attendanceChoice = value),
-                          ),
-                          const Text('Can Make It'),
-                          Radio<String>(
-                            value: 'no',
-                            groupValue: attendanceChoice,
-                            onChanged: (value) =>
-                                setState(() => attendanceChoice = value),
-                          ),
-                          const Text("Can't Make It"),
-                        ],
-                      ),
-                      if (attendanceChoice == 'yes') ...[
-                        const SizedBox(height: 12),
+                      ...invitedEvents.map((event) => Padding(
+                            padding: const EdgeInsets.only(bottom: 16),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text('Will you attend $event?',
+                                    style: const TextStyle(
+                                        fontSize: 16, fontWeight: FontWeight.w500)),
+                                Row(
+                                  children: [
+                                    Radio<String>(
+                                      value: 'yes',
+                                      groupValue: eventResponses[event],
+                                      onChanged: (value) => setState(
+                                          () => eventResponses[event] = value!),
+                                    ),
+                                    const Text('Yes'),
+                                    Radio<String>(
+                                      value: 'no',
+                                      groupValue: eventResponses[event],
+                                      onChanged: (value) => setState(
+                                          () => eventResponses[event] = value!),
+                                    ),
+                                    const Text('No'),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          )),
+                      if (eventResponses.values.any((v) => v == 'yes')) ...[
                         const Text('How many guests are attending?'),
                         DropdownButton<int>(
                           value: selectedGuestCount,
@@ -244,7 +256,7 @@ class _RSVPFormScreenState extends State<RSVPFormScreen> {
                             });
                           },
                           items: List.generate(
-                            allowedGuests!,
+                            allowedGuests ?? 1,
                             (index) => DropdownMenuItem(
                               value: index + 1,
                               child: Text('${index + 1}'),
@@ -252,9 +264,20 @@ class _RSVPFormScreenState extends State<RSVPFormScreen> {
                           ),
                         ),
                       ],
-                      const SizedBox(height: 24),
+                      const SizedBox(height: 12),
+                      CheckboxListTile(
+                        contentPadding: EdgeInsets.zero,
+                        controlAffinity: ListTileControlAffinity.leading,
+                        value: smsOptIn,
+                        onChanged: (value) => setState(() => smsOptIn = value ?? false),
+                        title: const Text('I agree to receive wedding reminders via SMS.'),
+                      ),
+                      const SizedBox(height: 12),
                       ElevatedButton(
-                        onPressed: attendanceChoice != null ? confirmRSVP : null,
+                        onPressed: eventResponses.isNotEmpty &&
+                                eventResponses.values.every((v) => v.isNotEmpty)
+                            ? confirmRSVP
+                            : null,
                         child: const Text('Submit RSVP'),
                       ),
                     ],
@@ -270,7 +293,6 @@ class _RSVPFormScreenState extends State<RSVPFormScreen> {
                         onPressed: () {
                           setState(() {
                             isConfirmed = false;
-                            attendanceChoice = null;
                           });
                         },
                         child: const Text('Change RSVP'),
