@@ -4,6 +4,7 @@ import {
     createUserWithEmailAndPassword,
     sendEmailVerification,
     signInWithEmailAndPassword,
+    signOut,
 } from "firebase/auth";
 import { doc, setDoc } from "firebase/firestore";
 import { auth, db } from "./firebaseConfig";
@@ -22,6 +23,8 @@ export async function signup(email: string, password: string, name: string, upda
     });
 
     await sendEmailVerification(user);
+    // Stay signed out until the email is verified; login() checks it.
+    await signOut(auth);
 
     return user;
 }
@@ -32,7 +35,8 @@ export async function login(email: string, password: string) {
     const user = userCredential.user;
 
     if (!user.emailVerified) {
-        throw new Error("Please verify your email before logging in.");
+        await signOut(auth);
+        throw new Error("Please verify your email first. Check your inbox for the link we sent.");
     }
 
     return user;
