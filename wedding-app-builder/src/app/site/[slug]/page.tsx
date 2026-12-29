@@ -2,7 +2,7 @@ import { collection, query, where, getDocs } from 'firebase/firestore';
 import { db } from '@/lib/firebaseConfig';
 import { notFound } from 'next/navigation';
 import WeddingSiteTabs from '@/components/website/WeddingSiteTabs';
-import { format, parseISO } from 'date-fns';
+import { format, isValid, parseISO } from 'date-fns';
 import PasswordGate from '@/components/website/PasswordGate'; // New client component
 
 export default async function WeddingSitePage({ params }: { params: Promise<{ slug: string }> }) {
@@ -14,8 +14,14 @@ export default async function WeddingSitePage({ params }: { params: Promise<{ sl
   if (snapshot.empty) return notFound();
 
   const data = snapshot.docs[0].data();
+  // Only published sites are public. Sites published before the isPublished
+  // flag existed only have formCompleted / isSubmitted.
+  const isLive = typeof data.isPublished === 'boolean' ? data.isPublished : !!(data.formCompleted || data.isSubmitted);
+  if (!isLive) return notFound();
+
   const plainData = JSON.parse(JSON.stringify(data));
-  const formattedDate = format(parseISO(data.weddingDate), "EEEE, MMMM d, yyyy");
+  const parsedDate = data.weddingDate ? parseISO(data.weddingDate) : null;
+  const formattedDate = parsedDate && isValid(parsedDate) ? format(parsedDate, "EEEE, MMMM d, yyyy") : '';
 
   return plainData.enablePassword ? (
     <PasswordGate plainData={plainData} formattedDate={formattedDate} />
@@ -31,7 +37,7 @@ export default async function WeddingSitePage({ params }: { params: Promise<{ sl
             {plainData.brideName} <span className="text-pink-600">&</span> {plainData.groomName}
           </h1>
           <p className="text-lg font-medium text-gray-700 mt-2">
-            {formattedDate} <span className="mx-2">·</span> {plainData.weddingLocation}
+            {[formattedDate, plainData.weddingLocation].filter(Boolean).join(' · ')}
           </p>
         </div>
 

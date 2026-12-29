@@ -2,7 +2,7 @@
 
 import { FormState } from "@/types/FormState";
 import { CalendarDays, PlusCircle } from "lucide-react";
-import { format } from "date-fns";
+import { format, parseISO } from "date-fns";
 import Image from "next/image";
 
 export default function Events({ form }: { form: FormState }) {
@@ -69,7 +69,7 @@ export default function Events({ form }: { form: FormState }) {
                     <div className="space-y-8">
                         {form.weddingEvents?.map((event, idx) => {
                             const formattedDate = event.date
-                                ? format(new Date(event.date), 'EEEE, MMMM d, yyyy')
+                                ? format(parseISO(event.date), 'EEEE, MMMM d, yyyy')
                                 : '';
 
                             return (

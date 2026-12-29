@@ -67,7 +67,7 @@ export default function PasswordGate({ plainData, formattedDate }: { plainData: 
             {plainData.brideName} <span className="text-pink-600">&</span> {plainData.groomName}
           </h1>
           <p className="text-lg font-medium text-gray-700 mt-2">
-            {formattedDate} <span className="mx-2">·</span> {plainData.weddingLocation}
+            {[formattedDate, plainData.weddingLocation].filter(Boolean).join(' · ')}
           </p>
         </div>
 

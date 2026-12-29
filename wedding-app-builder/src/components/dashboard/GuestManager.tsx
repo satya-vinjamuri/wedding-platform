@@ -13,6 +13,7 @@ import { Card, EmptyState, Field, IconButton, PageHeader, Select, TextInput } fr
 import { cn } from '@/lib/utils';
 
 interface EventSummaryItem {
+    eventId: string;
     eventName: string;
     confirmed: number;
     notResponded: number;
@@ -26,7 +27,7 @@ interface Guest {
     name: string;
     phone: string;
     allowedGuests: number;
-    invitedEvents: string[];
+    invitedEvents: string[]; // event ids
     rsvpStatus: RsvpStatus;
     guestsAttending: number;
     eventResponses: Record<string, string>;
@@ -36,7 +37,8 @@ interface GuestManagerProps {
     eventSummary: EventSummaryItem[];
     refreshRSVP: () => Promise<void>;
     slug: string;
-    weddingEvents: { id: string; name: string }[];
+    // Every event on the schedule; `group` names the side for side events.
+    weddingEvents: { id: string; name: string; group?: string }[];
 }
 
 type Draft = { id: string | null; name: string; phone: string; allowedGuests: number; invitedEvents: string[] };
@@ -48,8 +50,14 @@ const STATUS: Record<RsvpStatus, { label: string; className: string }> = {
 };
 
 // Parses a CSV with header row: name,phone,allowedGuests,invitedEvents
-// (invitedEvents is a single field with events separated by "|" or ";").
-function parseGuestCSV(text: string) {
+// (invitedEvents is a single field with event names separated by "|" or ";",
+// left empty for every event). Names are turned into event ids; unknown
+// names are dropped.
+function parseGuestCSV(text: string, events: { id: string; name: string }[]) {
+    const idFor = (key: string) => {
+        const k = key.toLowerCase();
+        return events.find((e) => e.id === key)?.id || events.find((e) => e.name.trim().toLowerCase() === k)?.id;
+    };
     const lines = text.split(/\r?\n/).filter((l) => l.trim().length > 0);
     if (lines.length === 0) return [];
 
@@ -70,8 +78,8 @@ function parseGuestCSV(text: string) {
                 allowedGuests: allowedIdx >= 0 ? parseInt(cols[allowedIdx]) || 1 : 1,
                 invitedEvents: eventsRaw
                     .split(/[|;]/)
-                    .map((e) => e.trim())
-                    .filter(Boolean),
+                    .map((e) => idFor(e.trim()))
+                    .filter((id): id is string => !!id),
             };
         })
         .filter((g) => g.name && g.phone);
@@ -126,15 +134,19 @@ export default function GuestManager({ eventSummary, slug, weddingEvents, refres
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [slug]);
 
-    const allEventNames = weddingEvents.map((e) => e.name);
+    const allEventIds = weddingEvents.map((e) => e.id);
+    const eventLabel = (id: string) => {
+        const e = weddingEvents.find((ev) => ev.id === id);
+        return e ? (e.group ? `${e.name} (${e.group})` : e.name) : '';
+    };
 
     const openAdd = () => {
         setDraftError('');
-        setDraft({ id: null, name: '', phone: '', allowedGuests: 1, invitedEvents: allEventNames });
+        setDraft({ id: null, name: '', phone: '', allowedGuests: 1, invitedEvents: allEventIds });
     };
     const openEdit = (g: Guest) => {
         setDraftError('');
-        setDraft({ id: g.id, name: g.name, phone: g.phone, allowedGuests: g.allowedGuests || 1, invitedEvents: g.invitedEvents || [] });
+        setDraft({ id: g.id, name: g.name, phone: g.phone, allowedGuests: g.allowedGuests || 1, invitedEvents: (g.invitedEvents || []).filter((id) => allEventIds.includes(id)) });
     };
 
     const saveDraft = async (addAnother = false) => {
@@ -142,7 +154,7 @@ export default function GuestManager({ eventSummary, slug, weddingEvents, refres
         const name = draft.name.trim();
         const phone = draft.phone.trim();
         if (!name || !phone) return setDraftError('Add a name and phone number. Guests use both to find their invitation.');
-        if (allEventNames.length > 0 && draft.invitedEvents.length === 0) return setDraftError('Pick at least one event.');
+        if (allEventIds.length > 0 && draft.invitedEvents.length === 0) return setDraftError('Pick at least one event.');
 
         setSaving(true);
         try {
@@ -190,7 +202,7 @@ export default function GuestManager({ eventSummary, slug, weddingEvents, refres
 
         setImporting(true);
         try {
-            const parsed = parseGuestCSV(await file.text());
+            const parsed = parseGuestCSV(await file.text(), weddingEvents);
             if (parsed.length === 0) {
                 toast.error('No guests found. The file needs columns: name, phone, allowedGuests, invitedEvents.');
             } else {
@@ -216,7 +228,7 @@ export default function GuestManager({ eventSummary, slug, weddingEvents, refres
             g.name,
             g.phone,
             String(g.allowedGuests ?? ''),
-            (g.invitedEvents || []).join('|'),
+            (g.invitedEvents || []).map((id) => weddingEvents.find((e) => e.id === id)?.name).filter(Boolean).join('|'),
             g.rsvpStatus,
             String(g.guestsAttending ?? ''),
         ]);
@@ -290,7 +302,7 @@ export default function GuestManager({ eventSummary, slug, weddingEvents, refres
                             {eventSummary.map((item) => {
                                 const total = item.confirmed + item.notAttending + item.notResponded || 1;
                                 return (
-                                    <div key={item.eventName}>
+                                    <div key={item.eventId || item.eventName}>
                                         <div className="mb-1.5 flex flex-wrap items-baseline justify-between gap-x-4 text-sm">
                                             <span className="font-medium text-foreground">{item.eventName}</span>
                                             <span className="text-muted-foreground">
@@ -333,8 +345,8 @@ export default function GuestManager({ eventSummary, slug, weddingEvents, refres
                                 <Select aria-label="Filter by event" value={eventFilter} onChange={(e) => setEventFilter(e.target.value)} className="sm:w-44">
                                     <option value="all">All events</option>
                                     {weddingEvents.map((event) => (
-                                        <option key={event.id} value={event.name}>
-                                            {event.name}
+                                        <option key={event.id} value={event.id}>
+                                            {eventLabel(event.id)}
                                         </option>
                                     ))}
                                 </Select>
@@ -388,9 +400,9 @@ export default function GuestManager({ eventSummary, slug, weddingEvents, refres
                                                 </button>
                                             </td>
                                             <td className="px-3 py-3 text-muted-foreground">
-                                                {(g.invitedEvents || []).length === allEventNames.length && allEventNames.length > 1
+                                                {allEventIds.length > 1 && allEventIds.every((id) => (g.invitedEvents || []).includes(id))
                                                     ? 'All events'
-                                                    : (g.invitedEvents || []).join(', ') || '—'}
+                                                    : (g.invitedEvents || []).map(eventLabel).filter(Boolean).join(', ') || '—'}
                                             </td>
                                             <td className="px-3 py-3">
                                                 <span className={cn('inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium', STATUS[g.rsvpStatus]?.className)}>
@@ -454,7 +466,7 @@ export default function GuestManager({ eventSummary, slug, weddingEvents, refres
                                 <Field label="Invited to">
                                     <div className="flex flex-wrap gap-2">
                                         {weddingEvents.map((event) => {
-                                            const on = draft.invitedEvents.includes(event.name);
+                                            const on = draft.invitedEvents.includes(event.id);
                                             return (
                                                 <button
                                                     key={event.id}
@@ -463,7 +475,7 @@ export default function GuestManager({ eventSummary, slug, weddingEvents, refres
                                                     onClick={() =>
                                                         setDraft({
                                                             ...draft,
-                                                            invitedEvents: on ? draft.invitedEvents.filter((n) => n !== event.name) : [...draft.invitedEvents, event.name],
+                                                            invitedEvents: on ? draft.invitedEvents.filter((id) => id !== event.id) : [...draft.invitedEvents, event.id],
                                                         })
                                                     }
                                                     className={cn(
@@ -471,7 +483,7 @@ export default function GuestManager({ eventSummary, slug, weddingEvents, refres
                                                         on ? 'border-brand bg-brand-soft text-brand' : 'bg-card text-muted-foreground hover:border-foreground/30'
                                                     )}
                                                 >
-                                                    {event.name}
+                                                    {eventLabel(event.id)}
                                                 </button>
                                             );
                                         })}

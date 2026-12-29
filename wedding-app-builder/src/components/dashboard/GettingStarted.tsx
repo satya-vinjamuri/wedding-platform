@@ -119,7 +119,7 @@ export default function GettingStarted({ form, setForm, goNext }: Props) {
                                 placeholder="priya-and-arjun"
                                 autoCapitalize="none"
                                 spellCheck={false}
-                                onChange={(e) => set("websiteSlug", e.target.value.replace(/\s+/g, "-").replace(/[^A-Za-z0-9-]/g, ""))}
+                                onChange={(e) => set("websiteSlug", e.target.value.toLowerCase().replace(/\s+/g, "-").replace(/[^a-z0-9-]/g, ""))}
                             />
                             <Button type="button" variant="outline" className="h-10 shrink-0" onClick={suggest} disabled={suggesting}>
                                 {suggesting ? <Loader2 className="animate-spin" /> : <Sparkles />}

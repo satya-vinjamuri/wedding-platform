@@ -66,6 +66,8 @@ class _RSVPFormScreenState extends State<RSVPFormScreen> {
           );
           selectedGuestCount = (data['guestsAttending'] as num?)?.toInt() ?? 1;
           if (selectedGuestCount < 1) selectedGuestCount = 1;
+          if (selectedGuestCount > allowedGuests!) selectedGuestCount = allowedGuests!;
+          smsOptIn = data['smsOptIn'] == true;
           isFound = true;
         });
       } else {
@@ -110,7 +112,13 @@ class _RSVPFormScreenState extends State<RSVPFormScreen> {
           );
         }
       } else {
-        setState(() => statusMessage = "Error submitting RSVP: ${response.statusCode}");
+        // The server says what's wrong, e.g. an event left without a reply.
+        String message = "Your RSVP didn't go through. Please try again.";
+        try {
+          final data = jsonDecode(response.body);
+          if (data is Map && data['error'] is String) message = data['error'];
+        } catch (_) {}
+        setState(() => statusMessage = message);
       }
     } catch (e) {
       setState(() => statusMessage = "Unexpected error: $e");
@@ -272,10 +280,19 @@ class _RSVPFormScreenState extends State<RSVPFormScreen> {
                         onChanged: (value) => setState(() => smsOptIn = value ?? false),
                         title: const Text('I agree to receive wedding reminders via SMS.'),
                       ),
+                      if (statusMessage.isNotEmpty) ...[
+                        const SizedBox(height: 8),
+                        Text(
+                          statusMessage,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(color: Colors.redAccent, fontSize: 15),
+                        ),
+                      ],
                       const SizedBox(height: 12),
                       ElevatedButton(
-                        onPressed: eventResponses.isNotEmpty &&
-                                eventResponses.values.every((v) => v.isNotEmpty)
+                        // Every invited event needs a yes or no.
+                        onPressed: invitedEvents.isNotEmpty &&
+                                invitedEvents.every((e) => (eventResponses[e] ?? '').isNotEmpty)
                             ? confirmRSVP
                             : null,
                         child: const Text('Submit RSVP'),
