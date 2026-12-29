@@ -13,6 +13,14 @@ The core architectural shift is:
 
 ---
 
+## Scope Update (Aug 2026) — Mobile Is Not Just a Guest Viewer
+
+Original Phase 2/5 treated the Flutter app as guest-first: enter a wedding code, view a published wedding read-only, with couple/admin editing as an afterthought. That's not the target product.
+
+**The actual goal:** the mobile app has full parity with the web designer. A couple can start building their wedding on weddesigner.io, then open the mobile app, log in with the same account, and keep building — same data, same editing capability, not just a viewer. Guests still use the code-entry path read-only; couples use a login path with full edit access. See **Phase 2R** and **Phase 5R** below, which supersede the shallow versions of those phases originally written.
+
+---
+
 ## Current State Snapshot
 
 | Layer | Status | What needs to change |
@@ -131,6 +139,38 @@ The app's first screen (instead of `AuthGate`):
 ### 2.2 Updated Auth Flow
 After finding the wedding, the existing password protection logic runs — but now reads `appPassword` and `enablePassword` from `WeddingConfig` instead of `{{APP_PASSWORD}}` placeholder.
 
+> **Superseded by Phase 2R below.** This flow is guest-only. Couples get a separate login path.
+
+---
+
+## Phase 2R — Flutter: Couple Login & Continue-Building Flow
+**Goal:** A couple who started their wedding on weddesigner.io can open the mobile app, log in with the same account, and land directly on *their* wedding — in edit mode, not the guest viewer.
+**Estimated effort:** 1–2 days
+**Status:** Not started. `WeddingConfigProvider.loadWeddingAsOwner()` / `WeddingDataService.fetchBySlugForOwner()` already exist as scaffolding (bypass the `isPublished` gate) but nothing calls them — there is no login screen yet.
+
+### 2R.1 Entry Screen Gets a Second Path
+Alongside "Enter your wedding code" (guest), add a **"Log in"** option:
+
+```
+┌─────────────────────────┐
+│   💍 WeddingApp         │
+│                         │
+│  [ Log in ]  (couples)  │
+│  ───────── or ─────────  │
+│  Enter your wedding     │
+│  code: [ ... ]  (guests)│
+└─────────────────────────┘
+```
+
+### 2R.2 Firebase Auth (Same Project as Web)
+- Use the **same Firebase project/Auth config** the Next.js app uses (`src/lib/firebaseConfig.ts`), so a couple's web account works unmodified in the app.
+- Implement email/password sign-in first (mirrors `src/lib/authService.ts`'s `login()`); add Google sign-in as a follow-up to match `loginWithGoogle()` on web.
+
+### 2R.3 Owner-Based Lookup (Not Slug-Based)
+The web app keys each couple's Firestore doc by `weddingApps/{user.uid}` (see `Preview.tsx`: `doc(db, "weddingApps", user.uid)`), not by slug. Add to `WeddingDataService`:
+- `fetchByOwnerUid(uid)` / `streamByOwnerUid(uid)` — direct doc-ID lookup, bypasses `isPublished`, works even if the couple hasn't set a `websiteSlug` yet (i.e., wedding not yet started/incomplete).
+- On successful login, call this instead of the slug flow, and route to the **in-app builder** (Phase 5R), not `WeddingHomePage`.
+
 ---
 
 ## Phase 3 — Flutter: Dynamic Theming
@@ -205,6 +245,49 @@ if (config.enableWeddingParty) tabs.add(WeddingPartyTab());
 - Subscribe guests to a wedding topic on entry (e.g., `wedding_satya-and-priya`)
 - Couple/admin can send blasts from the app or web designer
 
+> **5.2 is superseded by Phase 5R below** — "couple can edit their own wedding config directly in the app" turned out to mean full parity with the web builder, not light editing.
+
+---
+
+## Phase 5R — Flutter: Full In-App Builder (Web Parity)
+**Goal:** Every section a couple can build on weddesigner.io, they can also build in the mobile app, writing to the same Firestore doc. No web-only editing capability.
+**Estimated effort:** 6–8 days (this is the largest remaining chunk of work in the whole refactor)
+**Status:** Not started — every screen in `flutter_template/lib/` today is read-only (guest viewer). None of them have edit forms.
+
+### 5R.1 Reference: What the Web Builder Actually Has
+The Next.js wizard (`src/components/mobile/*.tsx`) is the source of truth for scope — each of these becomes a Flutter editor screen against `WeddingConfig`:
+
+| Web step component | Flutter editor to build | Firestore fields it writes |
+|---|---|---|
+| `AppInfo.tsx` | `CoreInfoEditor` | `brideName`, `groomName`, `weddingDate`, `weddingLocation`, `appName` |
+| `Themes.tsx` | `ThemeEditor` | `selectedFont`, `selectedColor`, `selectedFontColor`, `backgroundImage` (Storage upload) |
+| `SaveTheDate.tsx` | `SaveTheDateEditor` | `enableSaveDate`, `saveTheDateImage` (Storage upload) |
+| `RSVPAndGallery.tsx` | `RSVPGalleryEditor` | `enableRSVP`, `rsvpSheetUrl`, `rsvpDeadline`, `enableGallery`, `galleryDriveUrl` |
+| `OurStory.tsx` | `OurStoryEditor` | `enableStory`, `storySections[]` (repeatable title/paragraph/image, each with Storage upload) |
+| `Travel.tsx` | `TravelEditor` | `enableTravel`, `hotelDetails[]`, `venueDetails[]` |
+| `WeddingParty.tsx` | `WeddingPartyEditor` | `enableWeddingParty`, `weddingParty.bride[]` / `.groom[]` (name/role/relation + photo upload each) |
+| `Registry.tsx` (mobile) | `RegistryEditor` | `enableRegistry`, `registries[]` (label/url) |
+| `Settings.tsx` (mobile) | `SettingsEditor` | `enableSettings`, `faqs[]`, `contactInfo[]` |
+| `Notifications.tsx` | `NotificationsEditor` | `notifications[]`, `enableRSVPNotification`, `enableEventNotification`, `enablePlannerUpdates` — ties into Phase 5.3 push |
+| — (itinerary editing has no dedicated web step yet; events are edited elsewhere) | `ItineraryEditor` | `weddingEvents[]`, `brideEvents[]`, `groomEvents[]` |
+
+`FormState` (`src/types/FormState.ts`) is the authoritative field list — the Dart `WeddingConfig` model (already built in Phase 1) needs a pass to confirm every field above has a corresponding writable property, not just a readable one.
+
+### 5R.2 New Shared Infra (doesn't exist yet)
+- **`WeddingConfigWriter` service** — mirrors `saveFormToFirestore.ts`: merges partial edits into `weddingApps/{uid}`, keeps web and app from clobbering each other's writes.
+- **Image upload helper** — wraps Firebase Storage upload (mirrors the `uploadBytes`/`getDownloadURL` calls in `Preview.tsx`) for background image, save-the-date image, story images, and party member photos. Needs an image-picker package (`image_picker`) not currently in `pubspec.yaml`.
+- **Form validation port** — mirrors `FormValidation.tsx`'s `validateRequiredFields` so the app enforces the same required-field rules as web before allowing publish.
+- **Builder shell/navigation** — a step-based or side-menu flow analogous to `AppInfo.tsx`'s wizard, replacing `WeddingHomePage` as the post-login destination for the wedding's owner.
+- **Live cross-platform sync** — since couples may edit from both web and app, editor screens should use `streamByOwnerUid()` (Firestore snapshots), not one-shot fetches, so a change made on web appears in the app without a manual refresh (and vice versa).
+
+### 5R.3 Suggested Build Order
+1. `WeddingConfigWriter` + image upload helper (everything else depends on these)
+2. `CoreInfoEditor` + `ThemeEditor` (smallest surface, proves the write path end-to-end)
+3. `SaveTheDateEditor`, `RSVPGalleryEditor`, `TravelEditor`, `RegistryEditor` (simple field/list editors)
+4. `OurStoryEditor`, `WeddingPartyEditor` (repeatable items + image upload — more complex)
+5. `ItineraryEditor`, `SettingsEditor`, `NotificationsEditor`
+6. Builder shell navigation + publish/validation parity with web
+
 ---
 
 ## Phase 6 — Web Designer: Remove ZIP Generation
@@ -263,16 +346,18 @@ weddingapp.com/view/[slug]/admin   → Flutter Web (couple/admin view)
 
 ## Recommended Execution Order
 
-| # | Phase | Why this order |
-|---|---|---|
-| **1** | Phase 1 — Data Layer | Everything else depends on this |
-| **2** | Phase 2 — Entry Screen | Gets the multi-tenant shell working |
-| **3** | Phase 3 — Dynamic Theming | Quick win, makes it feel alive |
-| **4** | Phase 4 — Rebuild Screens | The bulk of the Flutter work |
-| **5** | Phase 6 — Web Designer Cleanup | Parallel with Flutter work if possible |
-| **6** | Phase 5 — User Roles | Builds on a working app |
-| **7** | Phase 8 — Flutter Web | Polish phase |
-| **8** | Phase 7 — Deprecate Backend | Do last once Flutter app is live |
+| # | Phase | Status | Why this order |
+|---|---|---|---|
+| **1** | Phase 1 — Data Layer | ✅ Done | Everything else depends on this |
+| **2** | Phase 2 — Guest Entry Screen | ✅ Done | Gets the multi-tenant shell working |
+| **3** | Phase 3 — Dynamic Theming | ✅ Done | Quick win, makes it feel alive |
+| **4** | Phase 4 — Rebuild Screens (guest viewer) | ✅ Done | The bulk of the read-only Flutter work |
+| **5** | **Phase 2R — Couple Login** | 🔲 Not started | Unlocks the owner path; small and unblocks 5R |
+| **6** | **Phase 5R — Full In-App Builder** | 🔲 Not started | The actual "mobile = webapp" goal; largest remaining chunk |
+| **7** | Phase 6 — Web Designer Cleanup (publish/QR/unpublish) | 🔲 Not started | Can run in parallel with 2R/5R |
+| **8** | Phase 5.3 — Push Notifications | 🔲 Not started | Builds on a working, logged-in app |
+| **9** | Phase 8 — Flutter Web | 🔲 Barely started (scaffold only) | Polish phase |
+| **10** | Phase 7 — Deprecate Backend | 🟡 Partially done | Do last once Flutter app is live; old app-generator + dead Spring Boot service still need deleting |
 
 ---
 
@@ -310,11 +395,19 @@ You already have the Flutter screens built (or being rebuilt). Maintaining one c
 - `lib/itinerary.dart`, `our_family.dart`, `wedding_party.dart`, `registry.dart`, `settings.dart` — all become data-driven
 
 **Flutter (new files to create):**
-- `lib/services/wedding_data_service.dart`
-- `lib/models/wedding_config.dart` (and related models)
-- `lib/providers/wedding_config_provider.dart`
-- `lib/screens/entry_screen.dart`
-- `lib/theme/wedding_theme.dart`
+- `lib/services/wedding_data_service.dart` ✅ exists
+- `lib/models/wedding_config.dart` (and related models) ✅ exists
+- `lib/providers/wedding_config_provider.dart` ✅ exists
+- `lib/screens/entry_screen.dart` — currently inline in `main.dart`, not split out
+- `lib/theme/wedding_theme.dart` ✅ exists
+
+**Flutter (new files for Phase 2R + 5R — none of these exist yet):**
+- `lib/screens/login_screen.dart` — Firebase Auth email/password (+ Google) sign-in
+- `lib/services/wedding_config_writer.dart` — Firestore writes/merges to `weddingApps/{uid}`
+- `lib/services/image_upload_service.dart` — Firebase Storage uploads for photos
+- `lib/utils/form_validation.dart` — port of `FormValidation.tsx`'s required-field checks
+- `lib/screens/builder/` — one editor screen per web step: `core_info_editor.dart`, `theme_editor.dart`, `save_the_date_editor.dart`, `rsvp_gallery_editor.dart`, `our_story_editor.dart`, `travel_editor.dart`, `wedding_party_editor.dart`, `itinerary_editor.dart`, `registry_editor.dart`, `settings_editor.dart`, `notifications_editor.dart`
+- `lib/screens/builder/builder_shell.dart` — navigation shell replacing `WeddingHomePage` for the wedding owner
 
 **Next.js (low impact — targeted changes):**
 - Remove generate/download ZIP flow
