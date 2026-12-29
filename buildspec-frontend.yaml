@@ -2,12 +2,12 @@ version: 0.2
 phases:
   install:
     commands:
-      - cd wedding-app-builder
+      - cd web
       - npm ci
   build:
     commands:
       - npm run build
 artifacts:
-  base-directory: wedding-app-builder/.next
+  base-directory: web/.next
   files:
     - '**/*'

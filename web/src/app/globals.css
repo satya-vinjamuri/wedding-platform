@@ -1,0 +1,63 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/*
+ * Design tokens (RGB channels so Tailwind opacity modifiers work, e.g.
+ * bg-primary/90). The shadcn components in components/ui are written
+ * against these names; without them they render unstyled.
+ * Palette: warm ivory canvas, near-black ink for primary actions, one
+ * blush-rose accent for selection, progress and focus.
+ */
+@layer base {
+  :root {
+    --background: 251 248 244;      /* ivory canvas */
+    --foreground: 31 26 23;         /* warm ink */
+    --card: 255 255 255;
+    --card-foreground: 31 26 23;
+    --popover: 255 255 255;
+    --popover-foreground: 31 26 23;
+    --primary: 31 26 23;            /* primary buttons */
+    --primary-foreground: 255 255 255;
+    --secondary: 243 237 230;
+    --secondary-foreground: 31 26 23;
+    --muted: 245 240 234;
+    --muted-foreground: 122 111 102;
+    --accent: 245 240 234;          /* hover surfaces */
+    --accent-foreground: 31 26 23;
+    --brand: 190 83 117;            /* blush rose */
+    --brand-foreground: 255 255 255;
+    --brand-soft: 251 236 241;
+    --destructive: 194 65 58;
+    --success: 46 125 90;
+    --border: 233 226 218;
+    --input: 222 213 203;
+    --ring: 190 83 117;
+    --radius: 0.75rem;
+  }
+
+  * {
+    border-color: rgb(var(--border));
+  }
+}
+
+body {
+  @apply bg-background text-foreground font-sans;
+}
+
+/* globals.css or tailwind.css */
+.scrollbar-hide::-webkit-scrollbar {
+  display: none;
+}
+
+.scrollbar-hide {
+  -ms-overflow-style: none;
+  /* IE and Edge */
+  scrollbar-width: none;
+  /* Firefox */
+}
+/* The couple's dashboard has its own chrome; hide the marketing footer there. */
+body:has([data-dashboard]) > footer,
+body:has([data-wedding-site]) > footer {
+  display: none;
+}

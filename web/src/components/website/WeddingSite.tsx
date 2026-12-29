@@ -1,0 +1,404 @@
+/* eslint-disable @next/next/no-img-element -- photos are Firebase Storage URLs */
+"use client";
+
+// The published wedding site: one page in the couple's colours and typeface,
+// with a section for everything they filled in on the dashboard.
+
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { CalendarPlus, ExternalLink, Mail, MapPin, Phone, Shirt } from "lucide-react";
+import { format, parseISO, isValid, differenceInCalendarDays } from "date-fns";
+import type { PublicWedding } from "@/lib/publicWedding";
+import type { SiteTheme } from "@/lib/theme";
+import type { EventDetails } from "@/types/FormState";
+import { faqQuestion } from "@/lib/faq";
+import WeddingParty from "./WeddingParty";
+import RSVP from "./RSVP";
+
+const parseDay = (date: string) => {
+    const d = date ? parseISO(date) : null;
+    return d && isValid(d) ? d : null;
+};
+
+const timeLabel = (t: string) => {
+    if (!t || !t.includes(":")) return "";
+    const [h, m] = t.split(":").map(Number);
+    if (isNaN(h)) return "";
+    const d = new Date(2000, 0, 1, h, m || 0);
+    return format(d, m ? "h:mm a" : "h a");
+};
+
+const mapsUrl = (place: string) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(place)}`;
+
+const ensureUrl = (url: string) => (/^https?:\/\//i.test(url) ? url : `https://${url}`);
+const hostOf = (url: string) => {
+    try {
+        return new URL(ensureUrl(url)).hostname.replace(/^www\./, "");
+    } catch {
+        return url;
+    }
+};
+
+// Lines of free text with any web addresses turned into links.
+function RichLines({ text }: { text: string }) {
+    const lines = text.split(/\r?\n/).filter((l) => l.trim());
+    return (
+        <>
+            {lines.map((line, i) => (
+                <p key={i} className={i === 0 ? "text-lg font-semibold" : "mt-1 opacity-80"}>
+                    {line.split(/(https?:\/\/\S+|www\.\S+)/g).map((part, j) =>
+                        /^(https?:\/\/|www\.)/.test(part) ? (
+                            <a key={j} href={ensureUrl(part)} target="_blank" rel="noopener noreferrer" className="break-all underline underline-offset-4">
+                                {hostOf(part)}
+                            </a>
+                        ) : (
+                            <span key={j}>{part}</span>
+                        )
+                    )}
+                </p>
+            ))}
+        </>
+    );
+}
+
+// .ics file for one event, in the guest's local time.
+function downloadIcs(event: EventDetails) {
+    const day = event.date.replace(/-/g, "");
+    const t = (v: string) => (v ? `T${v.replace(":", "")}00` : "");
+    const lines = [
+        "BEGIN:VCALENDAR",
+        "VERSION:2.0",
+        "PRODID:-//WedDesigner//Wedding//EN",
+        "BEGIN:VEVENT",
+        `UID:${event.id}@weddesigner`,
+        `SUMMARY:${event.name}`,
+        event.startTime ? `DTSTART:${day}${t(event.startTime)}` : `DTSTART;VALUE=DATE:${day}`,
+        event.endTime && event.startTime ? `DTEND:${day}${t(event.endTime)}` : "",
+        event.location ? `LOCATION:${event.location.replace(/[,;]/g, (c) => `\\${c}`)}` : "",
+        event.dressCode ? `DESCRIPTION:Dress code: ${event.dressCode}` : "",
+        "END:VEVENT",
+        "END:VCALENDAR",
+    ].filter(Boolean);
+    const url = URL.createObjectURL(new Blob([lines.join("\r\n")], { type: "text/calendar" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${event.name.replace(/[^\w-]+/g, "_") || "event"}.ics`;
+    a.click();
+    URL.revokeObjectURL(url);
+}
+
+function DaysToGo({ date }: { date: string }) {
+    // Worked out after mount so the server and browser agree on the first render.
+    const [days, setDays] = useState<number | null>(null);
+    useEffect(() => {
+        const d = parseDay(date);
+        if (d) setDays(differenceInCalendarDays(d, new Date()));
+    }, [date]);
+    if (days === null) return null;
+    const label = days > 1 ? `${days} days to go` : days === 1 ? "Tomorrow!" : days === 0 ? "Today's the day!" : "Just married";
+    return <p className="mt-6 font-sans text-xs font-semibold uppercase tracking-[0.3em] opacity-70">{label}</p>;
+}
+
+function Section({ id, eyebrow, title, children, font }: { id: string; eyebrow: string; title: string; children: React.ReactNode; font: string }) {
+    return (
+        <section id={id} className="scroll-mt-20 px-5 py-16 sm:py-20">
+            <div className="mx-auto max-w-4xl">
+                <header className="mb-10 text-center">
+                    <p className="font-sans text-xs font-semibold uppercase tracking-[0.3em] opacity-60">{eyebrow}</p>
+                    <h2 className="mt-3 text-4xl sm:text-5xl" style={{ fontFamily: font }}>
+                        {title}
+                    </h2>
+                </header>
+                {children}
+            </div>
+        </section>
+    );
+}
+
+export default function WeddingSite({ wedding: w, theme }: { wedding: PublicWedding; theme: SiteTheme }) {
+    const card = theme.dark ? "rgba(255,255,255,0.07)" : "rgba(255,255,255,0.6)";
+    const line = `color-mix(in srgb, ${theme.ink} 16%, transparent)`;
+    const cardStyle = { backgroundColor: card, borderColor: line };
+
+    const day = parseDay(w.weddingDate);
+    const names = [w.brideName, w.groomName].filter((n) => n.trim());
+    const party = w.weddingParty;
+    const hasParty = !!party && [...party.bride, ...party.groom].some((m) => m.name.trim());
+    const travel = w.travel && w.travel.venues.length + w.travel.hotels.length > 0 ? w.travel : null;
+
+    const events = [...w.events].sort((a, b) => `${a.date} ${a.startTime}`.localeCompare(`${b.date} ${b.startTime}`));
+    const days = events.reduce<{ date: string; events: EventDetails[] }[]>((acc, e) => {
+        const last = acc[acc.length - 1];
+        if (last && last.date === e.date) last.events.push(e);
+        else acc.push({ date: e.date, events: [e] });
+        return acc;
+    }, []);
+
+    const nav = [
+        w.story.length > 0 && { id: "story", label: "Our story" },
+        events.length > 0 && { id: "schedule", label: "Schedule" },
+        hasParty && { id: "party", label: "Wedding party" },
+        travel && { id: "travel", label: "Travel" },
+        w.registries.length > 0 && { id: "registry", label: "Registry" },
+        w.rsvp.enabled && { id: "rsvp", label: "RSVP" },
+        (w.faqs.length > 0 || w.contacts.length > 0) && { id: "faqs", label: "FAQs" },
+    ].filter(Boolean) as { id: string; label: string }[];
+
+    const deadline = parseDay(w.rsvp.deadline);
+
+    return (
+        <main data-wedding-site className="min-h-screen font-sans" style={{ backgroundColor: theme.bg, color: theme.ink }}>
+            {nav.length > 0 && (
+                <nav
+                    className="sticky top-0 z-30 border-b backdrop-blur"
+                    style={{ backgroundColor: `color-mix(in srgb, ${theme.bg} 85%, transparent)`, borderColor: line }}
+                    aria-label="Sections"
+                >
+                    <div className="mx-auto flex max-w-5xl items-center gap-6 overflow-x-auto px-5 py-3 text-sm [scrollbar-width:none]">
+                        <a href="#home" className="shrink-0 text-lg" style={{ fontFamily: theme.font }}>
+                            {names.map((n) => n.trim().split(/\s+/)[0]).join(" & ") || "Home"}
+                        </a>
+                        <span className="flex-1" />
+                        {nav.map((item) => (
+                            <a key={item.id} href={`#${item.id}`} className="shrink-0 opacity-75 transition hover:opacity-100">
+                                {item.label}
+                            </a>
+                        ))}
+                    </div>
+                </nav>
+            )}
+
+            {/* Home */}
+            <header id="home" className="scroll-mt-20 px-5 pb-12 pt-16 text-center sm:pt-24">
+                <p className="text-xs font-semibold uppercase tracking-[0.35em] opacity-60">We&rsquo;re getting married</p>
+                <h1 className="mx-auto mt-5 max-w-4xl text-5xl leading-[1.05] sm:text-7xl" style={{ fontFamily: theme.font }}>
+                    {names.length === 2 ? (
+                        <>
+                            {names[0]} <span className="opacity-60">&amp;</span> {names[1]}
+                        </>
+                    ) : (
+                        names[0] || "Our wedding"
+                    )}
+                </h1>
+                <p className="mt-6 text-base sm:text-lg">
+                    {[day ? format(day, "EEEE, MMMM d, yyyy") : "", w.weddingLocation].filter(Boolean).join(" · ")}
+                </p>
+                {w.showCountdown && day && <DaysToGo date={w.weddingDate} />}
+                {w.rsvp.enabled && (
+                    <a
+                        href="#rsvp"
+                        className="mt-8 inline-block rounded-full px-7 py-3 text-sm font-semibold transition hover:opacity-90"
+                        style={{ backgroundColor: theme.ink, color: theme.bg }}
+                    >
+                        RSVP
+                    </a>
+                )}
+                {w.photoUrl && (
+                    <div className="mx-auto mt-12 max-w-4xl overflow-hidden rounded-3xl shadow-xl">
+                        <img src={w.photoUrl} alt={names.join(" and ")} className="max-h-[70vh] w-full object-cover" />
+                    </div>
+                )}
+            </header>
+
+            {w.story.length > 0 && (
+                <Section id="story" eyebrow="How we got here" title="Our story" font={theme.font}>
+                    <div className="space-y-14">
+                        {w.story.map((s, i) => (
+                            <article key={i} className={`grid items-center gap-8 ${s.imageUrl ? "md:grid-cols-2" : ""}`}>
+                                {s.imageUrl && (
+                                    <img
+                                        src={s.imageUrl}
+                                        alt={s.title}
+                                        loading="lazy"
+                                        className={`aspect-[4/3] w-full rounded-2xl object-cover shadow-md ${i % 2 ? "md:order-2" : ""}`}
+                                    />
+                                )}
+                                <div className={s.imageUrl ? "" : "mx-auto max-w-2xl text-center"}>
+                                    {s.title && (
+                                        <h3 className="text-3xl" style={{ fontFamily: theme.font }}>
+                                            {s.title}
+                                        </h3>
+                                    )}
+                                    <p className="mt-3 whitespace-pre-line text-base leading-relaxed opacity-85">{s.paragraph}</p>
+                                </div>
+                            </article>
+                        ))}
+                    </div>
+                </Section>
+            )}
+
+            {events.length > 0 && (
+                <Section id="schedule" eyebrow="Join us" title="Schedule" font={theme.font}>
+                    <div className="space-y-10">
+                        {days.map(({ date, events: list }) => {
+                            const d = parseDay(date);
+                            return (
+                                <div key={date || "tbd"}>
+                                    <p className="mb-4 text-center text-sm font-semibold uppercase tracking-[0.2em] opacity-70">
+                                        {d ? format(d, "EEEE, MMMM d") : "Date to be announced"}
+                                    </p>
+                                    <div className="space-y-4">
+                                        {list.map((e) => {
+                                            const time = [timeLabel(e.startTime), timeLabel(e.endTime)].filter(Boolean).join(" – ");
+                                            return (
+                                                <div key={e.id} className="rounded-2xl border p-5 sm:flex sm:items-start sm:gap-6 sm:p-6" style={cardStyle}>
+                                                    <p className="shrink-0 text-sm font-semibold opacity-80 sm:w-40">{time || "Time TBA"}</p>
+                                                    <div className="mt-1 min-w-0 flex-1 sm:mt-0">
+                                                        <h3 className="text-2xl" style={{ fontFamily: theme.font }}>
+                                                            {e.name}
+                                                        </h3>
+                                                        <div className="mt-2 space-y-1 text-sm opacity-85">
+                                                            {e.location && (
+                                                                <a
+                                                                    href={mapsUrl(e.location)}
+                                                                    target="_blank"
+                                                                    rel="noopener noreferrer"
+                                                                    className="flex items-start gap-2 underline-offset-4 hover:underline"
+                                                                >
+                                                                    <MapPin size={15} className="mt-0.5 shrink-0" /> {e.location}
+                                                                </a>
+                                                            )}
+                                                            {e.dressCode && (
+                                                                <p className="flex items-start gap-2">
+                                                                    <Shirt size={15} className="mt-0.5 shrink-0" /> {e.dressCode}
+                                                                </p>
+                                                            )}
+                                                        </div>
+                                                    </div>
+                                                    {e.date && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => downloadIcs(e)}
+                                                            className="mt-4 inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition hover:opacity-80 sm:mt-0"
+                                                            style={{ borderColor: line }}
+                                                        >
+                                                            <CalendarPlus size={14} /> Add to calendar
+                                                        </button>
+                                                    )}
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
+                                </div>
+                            );
+                        })}
+                    </div>
+                </Section>
+            )}
+
+            {hasParty && party && (
+                <Section id="party" eyebrow="The people beside us" title="Wedding party" font={theme.font}>
+                    <WeddingParty brideName={w.brideName} groomName={w.groomName} weddingParty={party} font={theme.font} lineColor={line} />
+                </Section>
+            )}
+
+            {travel && (
+                <Section id="travel" eyebrow="Getting there" title="Travel & stay" font={theme.font}>
+                    <div className="grid gap-10 md:grid-cols-2">
+                        {[
+                            { title: "Venues", items: travel.venues },
+                            { title: "Where to stay", items: travel.hotels },
+                        ]
+                            .filter((g) => g.items.length > 0)
+                            .map((g) => (
+                                <div key={g.title} className={travel.venues.length && travel.hotels.length ? "" : "md:col-span-2"}>
+                                    <h3 className="mb-4 text-sm font-semibold uppercase tracking-[0.2em] opacity-70">{g.title}</h3>
+                                    <div className="space-y-4">
+                                        {g.items.map((text, i) => (
+                                            <div key={i} className="rounded-2xl border p-5" style={cardStyle}>
+                                                <RichLines text={text} />
+                                            </div>
+                                        ))}
+                                    </div>
+                                </div>
+                            ))}
+                    </div>
+                </Section>
+            )}
+
+            {w.registries.length > 0 && (
+                <Section id="registry" eyebrow="With gratitude" title="Registry" font={theme.font}>
+                    <div className="mx-auto grid max-w-3xl gap-4 sm:grid-cols-2">
+                        {w.registries.map((r, i) => (
+                            <a
+                                key={i}
+                                href={ensureUrl(r.url)}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="group flex items-center justify-between gap-4 rounded-2xl border p-5 transition hover:-translate-y-0.5 hover:shadow-md"
+                                style={cardStyle}
+                            >
+                                <span className="min-w-0">
+                                    <span className="block truncate text-xl" style={{ fontFamily: theme.font }}>
+                                        {r.label || hostOf(r.url)}
+                                    </span>
+                                    <span className="block truncate text-sm opacity-70">{hostOf(r.url)}</span>
+                                </span>
+                                <ExternalLink size={18} className="shrink-0 opacity-60 transition group-hover:opacity-100" />
+                            </a>
+                        ))}
+                    </div>
+                </Section>
+            )}
+
+            {w.rsvp.enabled && (
+                <Section id="rsvp" eyebrow={deadline ? `Kindly reply by ${format(deadline, "MMMM d")}` : "Kindly reply"} title="RSVP" font={theme.font}>
+                    <RSVP slug={w.slug} />
+                </Section>
+            )}
+
+            {(w.faqs.length > 0 || w.contacts.length > 0) && (
+                <Section id="faqs" eyebrow="Good to know" title="Questions & answers" font={theme.font}>
+                    <div className="mx-auto max-w-3xl space-y-3">
+                        {w.faqs.map((f, i) => (
+                            <details key={i} className="group rounded-2xl border p-5 [&_summary::-webkit-details-marker]:hidden" style={cardStyle}>
+                                <summary className="flex cursor-pointer list-none items-center justify-between gap-4 text-lg font-medium">
+                                    {faqQuestion(f)}
+                                    <span className="text-2xl leading-none opacity-60 transition group-open:rotate-45">+</span>
+                                </summary>
+                                <p className="mt-3 whitespace-pre-line leading-relaxed opacity-85">{f.answer}</p>
+                            </details>
+                        ))}
+                    </div>
+                    {w.contacts.length > 0 && (
+                        <div className="mx-auto mt-12 max-w-3xl">
+                            <h3 className="mb-4 text-center text-sm font-semibold uppercase tracking-[0.2em] opacity-70">Still have a question? Reach out</h3>
+                            <div className="flex flex-wrap justify-center gap-4">
+                                {w.contacts.map((c, i) => (
+                                    <div key={i} className="w-full rounded-2xl border p-5 sm:w-[calc(50%-0.5rem)]" style={cardStyle}>
+                                        <p className="text-lg font-semibold">{c.name}</p>
+                                        <div className="mt-2 space-y-1 text-sm">
+                                            {c.phone && (
+                                                <a href={`tel:${c.phone.replace(/[^\d+]/g, "")}`} className="flex items-center gap-2 opacity-85 hover:underline">
+                                                    <Phone size={14} /> {c.phone}
+                                                </a>
+                                            )}
+                                            {c.email && (
+                                                <a href={`mailto:${c.email}`} className="flex items-center gap-2 break-all opacity-85 hover:underline">
+                                                    <Mail size={14} /> {c.email}
+                                                </a>
+                                            )}
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+                    )}
+                </Section>
+            )}
+
+            <footer className="border-t px-5 py-10 text-center text-sm" style={{ borderColor: line }}>
+                <p className="text-2xl" style={{ fontFamily: theme.font }}>
+                    {names.map((n) => n.trim().split(/\s+/)[0]).join(" & ")}
+                </p>
+                {day && <p className="mt-1 opacity-70">{format(day, "MMMM d, yyyy")}</p>}
+                <p className="mt-6 text-xs opacity-60">
+                    Made with{" "}
+                    <Link href="/" className="underline underline-offset-4">
+                        WedDesigner
+                    </Link>
+                </p>
+            </footer>
+        </main>
+    );
+}

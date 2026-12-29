@@ -1,166 +1,48 @@
-# 💒 wedding-app-builder
+# WedDesigner
 
-The frontend of the **Wedding Platform**, built with **Next.js** and **Tailwind CSS**, allows couples to design their own personalized mobile wedding apps. Customize screens like RSVP, itinerary, family info, and more — all within a beautiful and intuitive web UI.
+Wedding websites and a guest app, built together. Couples build their
+wedding on the web (weddesigner.io); guests RSVP on the website or in the
+mobile app, which serves couples, the wedding party and guests.
 
----
+## Folders
 
-## 🛠️ Tech Stack
+| Folder | What it is | Stack |
+| --- | --- | --- |
+| `web/` | The website: homepage, the couple's dashboard, and each couple's wedding site at `/site/<wedding-code>` | Next.js, Tailwind, Firebase Auth and Firestore |
+| `backend/` | Shared API the wedding site, the mobile app and RSVPs read and save wedding data through. Holds the Firebase admin key. | Node, Express, firebase-admin |
+| `mobile/` | The mobile app guests and couples open with a wedding code | Flutter |
+| `legacy/` | Code from the old one-app-per-couple builder, no longer used. Kept for now; see `legacy/README.md`. | |
 
-- **Framework**: Next.js (App Router)
-- **Styling**: Tailwind CSS
-- **Type Checking**: TypeScript
-- **Linting**: ESLint
-- **Authentication & Data**: Firebase Auth, Firestore, and Storage
+`TESTING.md` walks through setting everything up locally and testing the
+couple and guest flow end to end. `REFACTOR_ROADMAP.md` records the earlier
+refactoring plan.
 
----
+## Running locally
 
-## 📁 Directory Structure
+1. **Backend** (port 4000). Put a Firebase service account key at
+   `backend/firebase/serviceAccount.json` (git-ignored; never commit it), or
+   set `FIREBASE_SERVICE_ACCOUNT` to the key's JSON.
 
-```
+   ```bash
+   cd backend && npm install && node app.js
+   ```
 
-wedding-app-builder/
-├── public/             # Static assets
-├── src/                # All app code lives here
-│   ├── app/            # Next.js app directory (routing, layout)
-│   ├── components/     # Reusable components
-│   ├── context/        # Global context providers
-│   ├── lib/            # Firebase setup and helpers
-│   └── types/          # TypeScript types and interfaces
-├── package.json        # Project dependencies
-├── tailwind.config.js  # Tailwind configuration
-├── tsconfig.json       # TypeScript configuration
-└── README.md
+2. **Website** (port 3000). Firebase web config goes in `web/.env`; set
+   `BACKEND_URL=http://localhost:4000` in `web/.env.local` to use the local
+   backend.
 
-````
+   ```bash
+   cd web && npm install && npm run dev
+   ```
 
----
+3. **Mobile app**
 
-## 🚀 Getting Started
+   ```bash
+   cd mobile && flutter pub get && flutter run
+   ```
 
-### 1. Clone the Repository
+## Deploying
 
-```bash
-git clone https://github.com/your-username/wedding-platform.git
-cd wedding-platform/wedding-app-builder
-````
-
-### 2. Install Dependencies
-
-```bash
-npm install
-```
-
-### 3. Start the Dev Server
-
-```bash
-npm run dev
-```
-
-App will be available at `http://localhost:3000`
-
----
-
-## 🔐 Firebase Setup
-
-1. Create a Firebase project
-2. Enable:
-
-   * Firebase Auth (Email/Password)
-   * Firestore Database
-   * Firebase Storage
-3. Replace the config in `src/lib/firebaseConfig.ts` with your Firebase credentials
-
----
-
-## ✨ Features
-
-* Drag-and-drop wedding app builder
-* Toggle screens like RSVP, Gallery, Story, Itinerary, etc.
-* Autosave progress to Firestore
-* Admin and app password support
-* Fully responsive and mobile-friendly
-* Generates ZIP of Flutter app via connected backend
-
----
-
-## 🧪 Development Scripts
-
-* `npm run dev` – Start development server
-* `npm run build` – Production build
-* `npm run lint` – Run ESLint
-
----
-
-## 🌐 Deployment
-
-You can deploy this app easily on **Vercel**:
-
-1. Push the repo to GitHub
-2. Import to [vercel.com](https://vercel.com)
-3. Set Firebase env variables in the Vercel dashboard
-
-
-## 🧰 Backend: `app-generator/`
-
-This Node.js backend is responsible for generating customized Flutter apps based on user form input. It processes templates, injects data, and outputs a downloadable ZIP.
-
-### 📁 Directory Structure
-
-```
-app-generator/
-├── app.js                    # Main server entry point
-├── routes/
-│   └── generateApp.js        # API route to handle generation requests
-├── utils/
-│   └── flutterGenerator.js   # Logic to replace placeholders in the Flutter template
-├── templates/                # Flutter app base template
-├── generated_apps/           # Output folder for ZIPs
-├── package.json              # Dependencies and scripts
-```
-
-### ⚙️ Usage
-
-```bash
-cd app-generator
-npm install
-node app.js
-```
-
-This starts a server (typically on port `5000`) that listens for POST requests to `/generate`.
-
-### 📦 Endpoint Example
-
-```http
-POST /generate
-Content-Type: application/json
-
-{
-  "coupleName": "Aditi & Vihaan",
-  "weddingDate": "2025-11-20",
-  "weddingLocation": "Longwood Gardens, PA",
-  "appPassword": "aditiwedsvihaan",
-  ...
-}
-```
-
-Returns a `.zip` file of the customized Flutter project.
-
-### 🔌 Integration
-
-The frontend (`wedding-app-builder`) calls this backend when the user clicks **"Generate App"**, triggering the creation of the mobile app using their personalized data.
-
----
-
-## 📄 License
-
-MIT License
-
----
-
-## 👰 Built by Lambda Technology Services
-
-Empowering couples to bring their dream wedding apps to life.
-
----
-
-```
+- `backend/` runs on Render. Set `FIREBASE_SERVICE_ACCOUNT` there.
+- `buildspec-frontend.yaml` and `buildspec-backend.yaml` are AWS CodeBuild
+  specs for `web/` and `backend/`.
