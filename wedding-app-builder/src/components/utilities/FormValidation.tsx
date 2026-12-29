@@ -1,76 +1,43 @@
 import { FormState } from "@/types/FormState";
 
-export const validateRequiredFields = (
-    form: FormState,
-    setErrorMessages: (errors: string[]) => void
-): string[] => {
-    const errors: string[] = [];
+// What stands between the couple and publishing. "required" blocks publishing;
+// "recommended" is shown as a to-do but doesn't. Each issue names the
+// dashboard step that fixes it.
 
-    // Basic Info
-    if (!form.brideName.trim()) errors.push("Bride name");
-    if (!form.groomName.trim()) errors.push("Groom name");
-    if (!form.weddingDate.trim()) errors.push("Wedding date");
-    if (!form.weddingLocation.trim()) errors.push("Wedding location");
-    if (!form.appName.trim()) errors.push("App name");
+export type PublishIssue = { message: string; step: string; level: "required" | "recommended" };
 
-    // Save the Date
-    if (form.enableSaveDate && !form.saveTheDateImageUrl) {
-        errors.push("Please choose an image for your Save The Date screen");
-    }
+const filled = (v?: string) => !!v && v.trim().length > 0;
 
-    // Story
-    if (form.enableStory) {
-        if (!form.storySections || form.storySections.length === 0) {
-            errors.push("At least one story section is required");
-        } else {
-            const hasParagraph = form.storySections.some((section) => section.paragraph.trim() !== "");
-            const hasImage = form.storySections.some((section) => section.image !== null);
-            if (!hasParagraph) errors.push("At least one story paragraph is required");
-            if (!hasImage) errors.push("At least one story image is required");
-        }
-    }
+export function getPublishIssues(form: FormState): PublishIssue[] {
+    const issues: PublishIssue[] = [];
+    const need = (message: string, step: string) => issues.push({ message, step, level: "required" });
+    const suggest = (message: string, step: string) => issues.push({ message, step, level: "recommended" });
 
+    if (!filled(form.brideName) || !filled(form.groomName)) need("Add both of your names", "appInfo");
+    if (!filled(form.weddingDate)) need("Add your wedding date", "appInfo");
+    if (!filled(form.weddingLocation)) need("Add where the wedding is", "appInfo");
 
-    // Travel
-    if (form.enableTravel) {
-        if (!Array.isArray(form.hotelDetails) || form.hotelDetails.length === 0) {
-            errors.push("Hotel details required if Travel is enabled");
-        }
-        if (!Array.isArray(form.venueDetails) || form.venueDetails.length === 0) {
-            errors.push("Venue details required if Travel is enabled");
-        }
-    }
+    const events = [...(form.weddingEvents || []), ...(form.brideEvents || []), ...(form.groomEvents || [])];
+    if (events.length === 0) need("Add at least one event to your schedule", "schedule");
 
-    // Settings
-    if (form.enableSettings) {
-        if (form.faqs.length === 0 && form.contactInfo.length === 0) {
-            errors.push("Must enter settings form details if Settings is enabled");
-        }
-    }
+    if (form.enableSaveDate && !form.saveTheDateImage && !filled(form.saveTheDateImageUrl)) suggest("Add a welcome photo", "saveDate");
 
-    // Wedding Party
+    if (form.enableStory && !(form.storySections || []).some((s) => filled(s.paragraph))) suggest("Write at least one chapter of your story", "saveDate");
+
     if (form.enableWeddingParty) {
-        const hasBrideParty = form.weddingParty.bride.some(member => member.name.trim());
-        const hasGroomParty = form.weddingParty.groom.some(member => member.name.trim());
-        if (!hasBrideParty && !hasGroomParty) {
-            errors.push("At least one Wedding Party member must be added if Wedding Party is enabled");
-        }
+        const named = [...form.weddingParty.bride, ...form.weddingParty.groom].some((m) => filled(m.name));
+        if (!named) suggest("Add your wedding party", "weddingParty");
     }
 
-    // Events
-    if (
-        (!Array.isArray(form.weddingEvents) || form.weddingEvents.length === 0) &&
-        (!Array.isArray(form.brideEvents) || form.brideEvents.length === 0) &&
-        (!Array.isArray(form.groomEvents) || form.groomEvents.length === 0)
-    ) {
-        errors.push("At least one Wedding, Bride, or Groom Event is required");
+    if (form.enableTravel && ![...(form.hotelDetails || []), ...(form.venueDetails || [])].some(filled)) suggest("Add venue or hotel details", "travel");
+
+    if (form.enableRegistry && (form.registries || []).length === 0) suggest("Add a registry link", "registry");
+
+    if (form.enableSettings && !(form.faqs || []).some((f) => filled(f.answer)) && (form.contactInfo || []).length === 0) {
+        suggest("Answer a few FAQs or add a day-of contact", "settings");
     }
 
-    // Registry (optional toggle)
-    if (form.enableRegistry && form.registries.length === 0) {
-        errors.push("Registry is enabled but no registry links have been added");
-    }
+    if (form.enablePassword && !filled(form.appPassword)) need("Set the guest password, or turn it off", "settings");
 
-    setErrorMessages(errors);
-    return errors;
-};
+    return issues;
+}

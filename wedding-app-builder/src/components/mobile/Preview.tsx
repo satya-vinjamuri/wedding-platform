@@ -1,23 +1,26 @@
 "use client";
 
+// "Preview & publish": a phone preview of the app, a live checklist of what's
+// left, and publishing. Publishing never locks the dashboard; couples keep
+// editing and their saves go live.
+
 import React, { useState } from "react";
+import { BookOpen, CalendarDays, Check, CircleAlert, Copy, ExternalLink, Home, Info, PartyPopper, Rocket, Settings, Users2 } from "lucide-react";
+import { doc, setDoc, serverTimestamp } from "firebase/firestore";
+import { toast } from "react-toastify";
+
 import { FormState } from "@/types/FormState";
 import { Button } from "@/components/ui/button";
-import {
-    Home, BookOpen, Users2, CalendarDays, Settings,
-} from "lucide-react";
-import { doc, setDoc, serverTimestamp } from "firebase/firestore";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Card, PageHeader, StepNav } from "@/components/dashboard/ui";
+import AppPreviewRenderer from "@/components/utilities/AppPreviewRenderer";
+import { getPublishIssues } from "@/components/utilities/FormValidation";
 import { isWeddingCodeTaken } from "@/lib/weddingCode";
+import { saveFormToFirestore } from "@/lib/saveFormToFirestore";
+import { generateSlug } from "@/lib/generateSlug";
 import { useAuth } from "@/context/AuthContext";
 import { db } from "@/lib/firebaseConfig";
-import {
-    Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
-} from "@/components/ui/dialog";
-import { saveFormToFirestore } from "@/lib/saveFormToFirestore";
-import AppPreviewRenderer from "@/components/utilities/AppPreviewRenderer";
-import { validateRequiredFields } from "@/components/utilities/FormValidation";
-import { generateSlug } from "@/lib/generateSlug";
-
+import { cn } from "@/lib/utils";
 
 type Props = {
     form: FormState;
@@ -28,209 +31,257 @@ type Props = {
     onPublished?: (slug: string) => void;
 };
 
+const SITE_HOST = "weddesigner.io";
+
 export default function Preview({ form, goBack, navigateToSection, isPublished, onPublished }: Props) {
     const { user } = useAuth();
     const [activeTab, setActiveTab] = useState("home");
+    const [confirmOpen, setConfirmOpen] = useState(false);
+    const [publishing, setPublishing] = useState(false);
     const [publishedSlug, setPublishedSlug] = useState<string | null>(null);
-    const [showConfirmModal, setShowConfirmModal] = useState(false);
-    const [showSuccessModal, setShowSuccessModal] = useState(false);
-    const [showErrorModal, setShowErrorModal] = useState(false);
-    const [errorMessages, setErrorMessages] = useState<string[]>([]);
 
-    // Publishing makes the site and the mobile app visible to guests. It no
-    // longer locks the form: couples can keep editing after they publish, and
-    // the mobile app reads the same document live.
-    const handlePublish = async (): Promise<string | null> => {
-        if (!user) return null;
+    const issues = getPublishIssues(form);
+    const required = issues.filter((i) => i.level === "required");
+    const recommended = issues.filter((i) => i.level === "recommended");
+    const code = (form.websiteSlug || "").trim();
+    const siteUrl = code ? `https://${SITE_HOST}/site/${code}` : "";
 
-        const errors = validateRequiredFields(form, setErrorMessages);
-        if (errors.length > 0) {
-            setShowErrorModal(true);
-            return null;
-        }
-
-        // Keep the wedding code the couple chose on "Getting Started"; only
-        // fall back to a generated one if they left it blank.
-        const slug = (form.websiteSlug || "").trim() ||
-            generateSlug(form.brideName, form.groomName, form.weddingDate);
-
+    const publish = async () => {
+        if (!user || required.length > 0) return;
+        setPublishing(true);
+        // Keep the couple's wedding code; only generate one if it's blank.
+        const slug = code || generateSlug(form.brideName, form.groomName, form.weddingDate);
         try {
             if (await isWeddingCodeTaken(slug, user.uid)) {
-                setErrorMessages([`The wedding code "${slug}" is already in use. Please choose another one on Getting Started.`]);
-                setShowErrorModal(true);
-                return null;
+                toast.error(`The wedding code "${slug}" is already taken. Choose another on Getting started.`);
+                navigateToSection("appInfo");
+                return;
             }
-
             const saved = await saveFormToFirestore(user, { ...form, websiteSlug: slug });
             if (!saved) throw new Error("Saving the form failed");
 
-            await setDoc(doc(db, "weddingApps", user.uid), {
-                websiteSlug: slug,
-                isPublished: true,
-                formCompleted: true,
-                publishedAt: serverTimestamp(),
-            }, { merge: true });
+            await setDoc(
+                doc(db, "weddingApps", user.uid),
+                { websiteSlug: slug, isPublished: true, formCompleted: true, publishedAt: serverTimestamp() },
+                { merge: true }
+            );
+            fetch("/api/send-alert", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ type: "Wedding Published" }),
+            }).catch(() => undefined);
 
-            await fetch('/api/send-alert', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ type: 'Wedding Published' })
-            });
-            return slug;
+            setPublishedSlug(slug);
+            onPublished?.(slug);
         } catch (error) {
             console.error("Error publishing wedding:", error);
-            setErrorMessages(["Something went wrong while publishing. Please try again."]);
-            setShowErrorModal(true);
-            return null;
+            toast.error("Something went wrong while publishing. Please try again.");
+        } finally {
+            setPublishing(false);
+            setConfirmOpen(false);
         }
     };
 
+    const copyLink = async (url: string) => {
+        try {
+            await navigator.clipboard.writeText(url);
+            toast.success("Link copied");
+        } catch {
+            toast.error("Couldn't copy. Select the link and copy it instead.");
+        }
+    };
 
     const tabs = [
-        { id: "home", label: "Home", icon: <Home size={18} /> },
-        ...(form.enableStory ? [{ id: "story", label: "Our Story", icon: <BookOpen size={18} /> }] : []),
-        ...(form.enableWeddingParty ? [{ id: "party", label: "Wedding Party", icon: <Users2 size={18} /> }] : []),
-        ...(form.enableItinerary ? [{ id: "itinerary", label: "Itinerary", icon: <CalendarDays size={18} /> }] : []),
-        ...(form.enableSettings ? [{ id: "settings", label: "Settings", icon: <Settings size={18} /> }] : []),
+        { id: "home", label: "Home", icon: Home },
+        ...(form.enableStory ? [{ id: "story", label: "Story", icon: BookOpen }] : []),
+        ...(form.enableWeddingParty ? [{ id: "party", label: "Party", icon: Users2 }] : []),
+        ...(form.enableItinerary ? [{ id: "itinerary", label: "Schedule", icon: CalendarDays }] : []),
+        ...(form.enableSettings ? [{ id: "settings", label: "Info", icon: Settings }] : []),
     ];
 
     return (
         <div>
+            <PageHeader
+                eyebrow="Look & publish"
+                title="Preview & publish"
+                description="See your wedding the way guests will, then share it."
+            />
 
-            <div className="pb-6">
-                <h2 className="text-2xl font-semibold text-pink-400">Preview of your Mobile View</h2>
-                {isPublished ? (
-                    <p className="mt-4 text-sm text-black font-bold italic bg-petal px-4 py-2 rounded-md border max-w-2xl">
-                        Your wedding is live. Changes you save here show up on your site and in the app right away.
-                    </p>
-                ) : (
-                    <p className="mt-4 text-sm text-red-500 font-bold italic bg-petal px-4 py-2 rounded-md border max-w-2xl">
-                        This is a preview. Guests can&apos;t see your wedding until you publish it.
-                    </p>
-                )}
-            </div>
-
-            <div className="flex flex-col lg:flex-row lg:items-center lg:justify-center gap-12">
-                <div className="relative shadow-2xl rounded-[40px] w-[300px] h-[600px] overflow-hidden scrollbar-hide border-[6px] border-gray-200 text-black" style={{ backgroundColor: form.selectedColor }}>
-                    <div className="absolute top-0 left-1/2 transform -translate-x-1/2 w-24 h-4 bg-gray-300 rounded-b-xl z-10" />
-                    <div className="p-6 pt-8 overflow-y-scroll scrollbar-hide pb-20 max-h-[600px]">
-                        <AppPreviewRenderer form={form} activeTab={activeTab} setActiveTab={setActiveTab} />
+            <div className="grid gap-8 lg:grid-cols-[300px_minmax(0,1fr)]">
+                {/* Phone preview */}
+                <div className="lg:sticky lg:top-24 lg:self-start">
+                    <div className="mx-auto w-[300px] rounded-[2.75rem] bg-foreground p-2.5 shadow-2xl">
+                        <div className="relative h-[600px] overflow-hidden rounded-[2.25rem]" style={{ backgroundColor: form.selectedColor || "#ffffff" }}>
+                            <div className="scrollbar-hide h-full overflow-y-auto p-5 pb-24 pt-8">
+                                <AppPreviewRenderer form={form} activeTab={activeTab} setActiveTab={setActiveTab} />
+                            </div>
+                            <nav className="absolute inset-x-0 bottom-0 flex justify-around border-t border-black/5 bg-white/90 px-2 pb-4 pt-2 backdrop-blur">
+                                {tabs.map(({ id, label, icon: Icon }) => (
+                                    <button
+                                        key={id}
+                                        type="button"
+                                        onClick={() => setActiveTab(id)}
+                                        className={cn("flex w-14 flex-col items-center gap-0.5 text-[10px]", activeTab === id ? "font-semibold text-[#1f1a17]" : "text-[#8a8079]")}
+                                    >
+                                        <Icon size={18} />
+                                        {label}
+                                    </button>
+                                ))}
+                            </nav>
+                        </div>
                     </div>
-                    <div className="absolute bottom-0 left-0 right-0 bg-neutral-100 p-2 rounded-b-[40px] flex justify-around text-xs border-t">
-                        {tabs.map((tab) => (
-                            <button
-                                key={tab.id}
-                                onClick={() => setActiveTab(tab.id)}
-                                className={`flex flex-col items-center w-[60px] text-center ${activeTab === tab.id ? "text-blue-600 font-semibold" : "text-gray-600"}`}
+                    <p className="mt-3 text-center text-xs text-muted-foreground">Tap the tabs to look around.</p>
+                </div>
+
+                <div className="space-y-6">
+                    {/* Status & publish */}
+                    <Card>
+                        <div className="flex items-start gap-4">
+                            <span
+                                className={cn(
+                                    "flex h-11 w-11 shrink-0 items-center justify-center rounded-full",
+                                    isPublished ? "bg-success/10 text-success" : "bg-brand-soft text-brand"
+                                )}
                             >
-                                {tab.icon}
-                                <span className="text-[11px] leading-tight truncate">{tab.label}</span>
-                            </button>
-                        ))}
-                    </div>
+                                {isPublished ? <Check size={20} /> : <Rocket size={20} />}
+                            </span>
+                            <div className="min-w-0 flex-1">
+                                <p className="font-medium text-foreground">{isPublished ? "Your wedding is live" : "Not published yet"}</p>
+                                <p className="mt-0.5 text-sm text-muted-foreground">
+                                    {isPublished
+                                        ? "Changes you save show up on your site and in the app right away."
+                                        : "Only you can see your wedding until you publish. You can keep editing afterwards."}
+                                </p>
+                                {!isPublished && (
+                                    <Button
+                                        variant="brand"
+                                        size="lg"
+                                        className="mt-4"
+                                        disabled={required.length > 0 || publishing}
+                                        onClick={() => setConfirmOpen(true)}
+                                    >
+                                        <Rocket /> Publish my wedding
+                                    </Button>
+                                )}
+                                {!isPublished && required.length > 0 && (
+                                    <p className="mt-2 text-xs text-muted-foreground">Finish the items marked “Needed” first.</p>
+                                )}
+                            </div>
+                        </div>
+
+                        {isPublished && siteUrl && (
+                            <div className="mt-5 rounded-xl bg-muted/60 p-4">
+                                <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Share with guests</p>
+                                <div className="mt-2 flex flex-wrap items-center gap-2">
+                                    <code className="min-w-0 flex-1 truncate rounded-lg border bg-card px-3 py-2 text-sm">{siteUrl}</code>
+                                    <Button variant="outline" size="sm" onClick={() => copyLink(siteUrl)}>
+                                        <Copy /> Copy
+                                    </Button>
+                                    <Button variant="outline" size="sm" asChild>
+                                        <a href={`/site/${code}`} target="_blank" rel="noopener noreferrer">
+                                            <ExternalLink /> Open
+                                        </a>
+                                    </Button>
+                                </div>
+                                <p className="mt-2 text-sm text-muted-foreground">
+                                    In the app, guests enter the code <span className="font-medium text-foreground">{code}</span>.
+                                </p>
+                            </div>
+                        )}
+                    </Card>
+
+                    {/* Checklist */}
+                    <Card
+                        title={issues.length === 0 ? "Everything looks great" : "Before you share"}
+                        description={
+                            issues.length === 0
+                                ? "Every section you turned on has what guests need."
+                                : `${required.length ? `${required.length} needed` : "Nothing needed"} · ${recommended.length} recommended`
+                        }
+                        padded={issues.length === 0}
+                    >
+                        {issues.length === 0 ? (
+                            <p className="flex items-center gap-2 text-sm text-success">
+                                <PartyPopper size={16} /> Ready when you are.
+                            </p>
+                        ) : (
+                            <ul className="divide-y">
+                                {[...required, ...recommended].map((issue) => (
+                                    <li key={issue.message}>
+                                        <button
+                                            type="button"
+                                            onClick={() => navigateToSection(issue.step)}
+                                            className="flex w-full items-center gap-3 px-5 py-3.5 text-left text-sm transition hover:bg-muted/50 sm:px-6"
+                                        >
+                                            {issue.level === "required" ? (
+                                                <CircleAlert size={16} className="shrink-0 text-destructive" />
+                                            ) : (
+                                                <Info size={16} className="shrink-0 text-muted-foreground" />
+                                            )}
+                                            <span className="flex-1 text-foreground">{issue.message}</span>
+                                            <span
+                                                className={cn(
+                                                    "rounded-full px-2 py-0.5 text-xs font-medium",
+                                                    issue.level === "required" ? "bg-destructive/10 text-destructive" : "bg-muted text-muted-foreground"
+                                                )}
+                                            >
+                                                {issue.level === "required" ? "Needed" : "Recommended"}
+                                            </span>
+                                        </button>
+                                    </li>
+                                ))}
+                            </ul>
+                        )}
+                    </Card>
                 </div>
-
-                <div className="flex flex-col items-center gap-4 pb-12">
-
-                    <div>
-                        <h2 className="text-2xl font-semibold text-black">{form.appName}</h2>
-                        <Button className="w-[200px] bg-pink-400 text-white font-bold" onClick={() => setShowConfirmModal(true)}>
-                            {isPublished ? "Save & Republish" : "Publish Site & Mobile"}
-                        </Button>
-                    </div>
-                    <Button variant="outline" className="w-[200px] font-bold" onClick={goBack}>
-                        Back
-                    </Button>
-                </div>
-
-
             </div>
 
-            <Dialog open={showConfirmModal} onOpenChange={setShowConfirmModal}>
-                <DialogContent className="bg-[#f5f5dc] text-black">
-                    <DialogHeader>
-                        <DialogTitle>Publish your wedding?</DialogTitle>
-                        <DialogDescription>Guests with your wedding code will be able to see your site and app. You can keep editing afterwards.</DialogDescription>
-                    </DialogHeader>
-                    <DialogFooter>
-                        <Button variant="outline" onClick={() => setShowConfirmModal(false)}>Cancel</Button>
-                        <Button
-                            variant="outline"
-                            onClick={async () => {
-                                setShowConfirmModal(false);
-                                const slug = await handlePublish();
-                                if (slug) {
-                                    setPublishedSlug(slug);
-                                    onPublished?.(slug);
-                                    setShowSuccessModal(true);
-                                }
-                            }}
-                        >
-                            Yes, Continue
-                        </Button>
-                    </DialogFooter>
-                </DialogContent>
-            </Dialog>
+            <StepNav onBack={goBack} />
 
-            <Dialog open={showSuccessModal} onOpenChange={setShowSuccessModal}>
-                <DialogContent className="bg-[#f5f5dc] text-black">
+            <Dialog open={confirmOpen} onOpenChange={(open) => !publishing && setConfirmOpen(open)}>
+                <DialogContent className="sm:max-w-md">
                     <DialogHeader>
-                        <DialogTitle>Your wedding is published!</DialogTitle>
+                        <DialogTitle className="font-serif text-2xl font-normal">Publish your wedding?</DialogTitle>
                         <DialogDescription>
-                            Share your wedding code <span className="font-bold">{publishedSlug}</span> with guests. They can open your site at /site/{publishedSlug} or enter the code in the mobile app.
+                            Guests with your link or wedding code will see your site and app. You can keep editing afterwards
+                            {recommended.length > 0 ? `, and finish the ${recommended.length} recommended item${recommended.length === 1 ? "" : "s"} any time` : ""}.
                         </DialogDescription>
                     </DialogHeader>
-                    <DialogFooter>
-                        <Button onClick={() => setShowSuccessModal(false)}>OK</Button>
+                    <DialogFooter className="gap-2">
+                        <Button variant="outline" disabled={publishing} onClick={() => setConfirmOpen(false)}>
+                            Not yet
+                        </Button>
+                        <Button variant="brand" disabled={publishing} onClick={publish}>
+                            {publishing ? "Publishing…" : "Publish"}
+                        </Button>
                     </DialogFooter>
                 </DialogContent>
             </Dialog>
 
-            <Dialog open={showErrorModal} onOpenChange={setShowErrorModal}>
-                <DialogContent className="bg-[#f5f5dc] text-black">
+            <Dialog open={!!publishedSlug} onOpenChange={(open) => !open && setPublishedSlug(null)}>
+                <DialogContent className="sm:max-w-md">
                     <DialogHeader>
-                        <DialogTitle className="text-red-500 font-bold">Can&apos;t publish yet</DialogTitle>
+                        <span className="mb-2 flex h-12 w-12 items-center justify-center rounded-full bg-brand-soft text-brand">
+                            <PartyPopper size={22} />
+                        </span>
+                        <DialogTitle className="font-serif text-2xl font-normal">You&apos;re live!</DialogTitle>
+                        <DialogDescription>
+                            Share your link, or tell guests to enter <span className="font-medium text-foreground">{publishedSlug}</span> in the app.
+                        </DialogDescription>
                     </DialogHeader>
-                    <div className="text-sm text-black px-1 pb-2">
-                        Please fix the following before publishing:
-                        <ul className="list-disc mt-2 ml-6 space-y-1">
-                            {errorMessages.map((msg, index) => (
-                                <li
-                                    key={index}
-                                    className="text-blue-700 underline cursor-pointer hover:text-blue-900 transition"
-                                    onClick={() => {
-                                        setShowErrorModal(false);
-                                        if (msg.toLowerCase().includes("save the date")) {
-                                            navigateToSection("saveDate");
-                                        } else if (msg.toLowerCase().includes("story")) {
-                                            navigateToSection("saveDate");
-                                        } else if (msg.toLowerCase().includes("hotel") || msg.toLowerCase().includes("venue")) {
-                                            navigateToSection("travel");
-                                        } else if (msg.toLowerCase().includes("settings")) {
-                                            navigateToSection("settings");
-                                        } else if (msg.toLowerCase().includes("registry")) {
-                                            navigateToSection("registry");
-                                        }
-                                    }}
-                                >
-                                    {msg}
-                                </li>
-                            ))}
-                        </ul>
-
-
-                        {/* <ul className="list-disc mt-2 ml-6">
-                            {errorMessages.map((msg, index) => (
-                                <li key={index}>{msg}</li>
-                            ))}
-                        </ul> */}
-                        <p className="text-red-500 font-bold font-italic">Please fill out the complete form to get the best experience!</p>
-                    </div>
-                    <DialogFooter>
-                        <Button onClick={() => setShowErrorModal(false)}>OK</Button>
+                    {publishedSlug && (
+                        <code className="block truncate rounded-lg border bg-muted/60 px-3 py-2 text-sm">
+                            https://{SITE_HOST}/site/{publishedSlug}
+                        </code>
+                    )}
+                    <DialogFooter className="gap-2">
+                        <Button variant="outline" onClick={() => publishedSlug && copyLink(`https://${SITE_HOST}/site/${publishedSlug}`)}>
+                            <Copy /> Copy link
+                        </Button>
+                        <Button onClick={() => setPublishedSlug(null)}>Done</Button>
                     </DialogFooter>
                 </DialogContent>
             </Dialog>
-        </div >
+        </div>
     );
 }
