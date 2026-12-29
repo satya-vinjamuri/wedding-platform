@@ -5,7 +5,6 @@ export default function Countdown({ weddingDate }: { weddingDate: string }) {
 
     useEffect(() => {
         const targetDate = new Date(weddingDate);
-        console.log('Target:', targetDate.toString());
 
         const updateCountdown = () => {
             const now = new Date();

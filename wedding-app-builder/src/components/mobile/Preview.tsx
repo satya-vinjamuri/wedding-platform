@@ -28,11 +28,13 @@ type Props = {
     navigateToSection: (sectionId: string) => void;
     /** Called with the wedding code after a successful publish (which also saves the form). */
     onPublished?: (slug: string) => void;
+    /** Called after the couple takes their wedding offline. */
+    onUnpublished?: () => void;
 };
 
 const SITE_HOST = "weddesigner.io";
 
-export default function Preview({ form, goBack, navigateToSection, isPublished, onPublished }: Props) {
+export default function Preview({ form, goBack, navigateToSection, isPublished, onPublished, onUnpublished }: Props) {
     const { user } = useAuth();
     const [activeTab, setActiveTab] = useState("home");
     const [confirmOpen, setConfirmOpen] = useState(false);
@@ -78,6 +80,22 @@ export default function Preview({ form, goBack, navigateToSection, isPublished, 
         } finally {
             setPublishing(false);
             setConfirmOpen(false);
+        }
+    };
+
+    // Takes the site and guest RSVPs offline; everything stays saved.
+    const unpublish = async () => {
+        if (!user || !window.confirm("Take your wedding offline? Guests won't be able to open your site, use the app or RSVP until you publish again.")) return;
+        setPublishing(true);
+        try {
+            await setDoc(doc(db, "weddingApps", user.uid), { isPublished: false }, { merge: true });
+            onUnpublished?.();
+            toast.success("Your wedding is offline. Publish again any time.");
+        } catch (error) {
+            console.error("Error unpublishing wedding:", error);
+            toast.error("We couldn't take your wedding offline. Please try again.");
+        } finally {
+            setPublishing(false);
         }
     };
 
@@ -161,6 +179,16 @@ export default function Preview({ form, goBack, navigateToSection, isPublished, 
                                     >
                                         <Rocket /> Publish my wedding
                                     </Button>
+                                )}
+                                {isPublished && (
+                                    <button
+                                        type="button"
+                                        onClick={unpublish}
+                                        disabled={publishing}
+                                        className="mt-3 text-sm text-muted-foreground underline-offset-4 hover:text-destructive hover:underline disabled:opacity-50"
+                                    >
+                                        Take my wedding offline
+                                    </button>
                                 )}
                                 {!isPublished && required.length > 0 && (
                                     <p className="mt-2 text-xs text-muted-foreground">Finish the items marked “Needed” first.</p>

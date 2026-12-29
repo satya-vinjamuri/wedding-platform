@@ -180,6 +180,16 @@ export default function Dashboard() {
                         setSavedSnapshot(snapshotOf(published));
                         setSavedSlug(slug);
                     }}
+                    onUnpublished={() => {
+                        setForm((prev) => ({ ...prev, isPublished: false }));
+                        setSavedSnapshot((prev) => {
+                            try {
+                                return JSON.stringify({ ...JSON.parse(prev), isPublished: false });
+                            } catch {
+                                return prev;
+                            }
+                        });
+                    }}
                     navigateToSection={selectStep}
                 />
             )}

@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono, Playfair_Display } from "next/font/google";
+import { Dancing_Script, Geist, Geist_Mono, Playfair_Display } from "next/font/google";
 import "./globals.css";
 import { AuthProvider } from '@/context/AuthContext';
 import "react-toastify/dist/ReactToastify.css";
@@ -22,6 +22,12 @@ const playfair = Playfair_Display({
   subsets: ["latin"],
 });
 
+// The "Romantic" theme typeface on wedding sites.
+const script = Dancing_Script({
+  variable: "--font-script",
+  subsets: ["latin"],
+});
+
 export const metadata: Metadata = {
   title: "WedDesigner · Your wedding website and guest app",
   description: "Build a wedding website and a guest app together: schedule, RSVPs by event, wedding party, travel and more.",
@@ -35,7 +41,7 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body
-        className={`${geistSans.variable} ${geistMono.variable} ${playfair.variable} antialiased flex flex-col min-h-screen`}
+        className={`${geistSans.variable} ${geistMono.variable} ${playfair.variable} ${script.variable} antialiased flex flex-col min-h-screen`}
       >
         <AuthProvider>
           <ToastContainer position="bottom-right" autoClose={3000} />

@@ -57,6 +57,7 @@ body {
   /* Firefox */
 }
 /* The couple's dashboard has its own chrome; hide the marketing footer there. */
-body:has([data-dashboard]) > footer {
+body:has([data-dashboard]) > footer,
+body:has([data-wedding-site]) > footer {
   display: none;
 }

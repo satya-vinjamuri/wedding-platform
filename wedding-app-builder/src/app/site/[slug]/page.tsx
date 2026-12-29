@@ -1,50 +1,50 @@
-import { collection, query, where, getDocs } from 'firebase/firestore';
-import { db } from '@/lib/firebaseConfig';
-import { notFound } from 'next/navigation';
-import WeddingSiteTabs from '@/components/website/WeddingSiteTabs';
-import { format, isValid, parseISO } from 'date-fns';
-import PasswordGate from '@/components/website/PasswordGate'; // New client component
+import type { Metadata } from "next";
+import { cookies } from "next/headers";
+import { notFound } from "next/navigation";
+import WeddingSite from "@/components/website/WeddingSite";
+import PasswordGate from "@/components/website/PasswordGate";
+import { getWeddingBySlug, isLive, publicWedding, siteAccessCookie, siteAccessToken } from "@/lib/publicWedding";
+import { siteTheme } from "@/lib/theme";
 
-export default async function WeddingSitePage({ params }: { params: Promise<{ slug: string }> }) {
-  const { slug } = await params;
+type Params = { params: Promise<{ slug: string }> };
 
-  const q = query(collection(db, 'weddingApps'), where('websiteSlug', '==', slug));
-  const snapshot = await getDocs(q);
+async function load(slug: string) {
+    const data = await getWeddingBySlug(slug);
+    return data && isLive(data) ? data : null;
+}
 
-  if (snapshot.empty) return notFound();
+const coupleTitle = (d: Record<string, unknown>) =>
+    [d.brideName, d.groomName].filter((n) => typeof n === "string" && n.trim()).join(" & ") || "Our wedding";
 
-  const data = snapshot.docs[0].data();
-  // Only published sites are public. Sites published before the isPublished
-  // flag existed only have formCompleted / isSubmitted.
-  const isLive = typeof data.isPublished === 'boolean' ? data.isPublished : !!(data.formCompleted || data.isSubmitted);
-  if (!isLive) return notFound();
+export async function generateMetadata({ params }: Params): Promise<Metadata> {
+    const { slug } = await params;
+    const data = await load(slug).catch(() => null);
+    if (!data) return { title: "Wedding not found" };
+    return {
+        title: `${coupleTitle(data)} · Wedding`,
+        // Password-protected sites stay out of search results.
+        robots: data.enablePassword ? { index: false, follow: false } : undefined,
+    };
+}
 
-  const plainData = JSON.parse(JSON.stringify(data));
-  const parsedDate = data.weddingDate ? parseISO(data.weddingDate) : null;
-  const formattedDate = parsedDate && isValid(parsedDate) ? format(parsedDate, "EEEE, MMMM d, yyyy") : '';
+export default async function WeddingSitePage({ params }: Params) {
+    const { slug } = await params;
+    const data = await load(slug);
+    if (!data) notFound();
 
-  return plainData.enablePassword ? (
-    <PasswordGate plainData={plainData} formattedDate={formattedDate} />
-  ) : (
-    <div
-      className="min-h-screen text-gray-800 bg-cover bg-center relative"
-      style={{ backgroundImage: "url('/backgrounds/floral-bg-1.jpg')" }}
-    >
-      <div className="absolute inset-0 bg-white/75 z-0" />
-      <div className="relative z-10 px-6 pb-12">
-        <div className="text-center py-10">
-          <h1 className="text-5xl font-extrabold tracking-tight text-[#3B3B3B] drop-shadow">
-            {plainData.brideName} <span className="text-pink-600">&</span> {plainData.groomName}
-          </h1>
-          <p className="text-lg font-medium text-gray-700 mt-2">
-            {[formattedDate, plainData.weddingLocation].filter(Boolean).join(' · ')}
-          </p>
-        </div>
+    const theme = siteTheme({
+        selectedColor: typeof data.selectedColor === "string" ? data.selectedColor : "",
+        selectedFontColor: typeof data.selectedFontColor === "string" ? data.selectedFontColor : "",
+        selectedFont: data.selectedFont === "Sans" || data.selectedFont === "Script" ? data.selectedFont : "Serif",
+    });
 
-        <div className="max-w-4xl mx-auto mt-[-30px]">
-          <WeddingSiteTabs data={plainData} />
-        </div>
-      </div>
-    </div>
-  );
+    const password = typeof data.appPassword === "string" ? data.appPassword.trim() : "";
+    if (data.enablePassword && password) {
+        const store = await cookies();
+        if (store.get(siteAccessCookie(slug))?.value !== siteAccessToken(slug, password)) {
+            return <PasswordGate slug={slug} coupleNames={coupleTitle(data)} theme={theme} />;
+        }
+    }
+
+    return <WeddingSite wedding={publicWedding(slug, data)} theme={theme} />;
 }

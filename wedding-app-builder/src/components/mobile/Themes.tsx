@@ -9,6 +9,7 @@ import { FormState } from "@/types/FormState";
 import { usePhotoSrc } from "@/lib/usePhotoSrc";
 import { Card, PageHeader, StepNav } from "@/components/dashboard/ui";
 import { cn } from "@/lib/utils";
+import { DEFAULT_THEME, THEME_FONTS, ThemeFont, contrast, luminance } from "@/lib/theme";
 
 type Props = {
     form: FormState;
@@ -17,40 +18,21 @@ type Props = {
     handleChange: (field: keyof FormState, value: unknown) => void;
 };
 
-type Font = FormState["selectedFont"];
+type Font = ThemeFont;
 
-export const THEME_FONTS: Record<Font, string> = {
-    Serif: "var(--font-playfair), Georgia, serif",
-    Sans: "var(--font-geist-sans), Helvetica, Arial, sans-serif",
-    Script: "'Dancing Script', 'Brush Script MT', 'Snell Roundhand', cursive",
-};
 const FONT_NAMES: Record<Font, string> = { Serif: "Classic", Sans: "Modern", Script: "Romantic" };
 
 const BACKGROUNDS = ["#FAF6F0", "#EECAC4", "#B0848B", "#A17956", "#826056", "#3C314D"];
 const TEXT_COLORS = ["#5F0F40", "#2E294E", "#A4036F", "#D72638", "#048BA8", "#1B998B", "#FFD23F", "#FFFFFF"];
 
 const PRESETS = [
-    { name: "Ivory & Plum", bg: "#FAF6F0", font: "#5F0F40" },
+    { name: "Ivory & Plum", bg: DEFAULT_THEME.bg, font: DEFAULT_THEME.ink },
     { name: "Blush & Plum", bg: "#EECAC4", font: "#5F0F40" },
     { name: "Rose & Navy", bg: "#EECAC4", font: "#2E294E" },
     { name: "Midnight Gold", bg: "#3C314D", font: "#FFD23F" },
     { name: "Warm Sunset", bg: "#A17956", font: "#FFD23F" },
     { name: "Mocha & Ivory", bg: "#826056", font: "#FFFFFF" },
 ];
-
-function luminance(hex: string): number {
-    const parts = hex.replace("#", "").match(/.{2}/g);
-    if (!parts || parts.length < 3) return 1;
-    const [r, g, b] = parts.slice(0, 3).map((c) => {
-        const v = parseInt(c, 16) / 255;
-        return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
-    });
-    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-}
-const contrast = (a: string, b: string) => {
-    const [x, y] = [luminance(a), luminance(b)].sort((m, n) => n - m);
-    return (x + 0.05) / (y + 0.05);
-};
 
 function Swatch({ color, selected, onClick, label }: { color: string; selected: boolean; onClick: () => void; label: string }) {
     return (

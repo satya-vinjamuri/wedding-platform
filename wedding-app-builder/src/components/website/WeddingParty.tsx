@@ -8,12 +8,15 @@ type Props = {
     brideName?: string;
     groomName?: string;
     weddingParty?: { bride?: SiteMember[]; groom?: SiteMember[] };
+    /** The site's typeface and divider colour; text takes the site's colour. */
+    font?: string;
+    lineColor?: string;
 };
 
-function MemberCard({ member }: { member: SiteMember }) {
+function MemberCard({ member, font }: { member: SiteMember; font?: string }) {
     return (
         <figure className="group">
-            <div className="relative aspect-[4/5] overflow-hidden rounded-2xl bg-gradient-to-br from-rose-100 via-stone-100 to-amber-50 ring-1 ring-black/5 shadow-sm">
+            <div className="relative aspect-[4/5] overflow-hidden rounded-2xl bg-gradient-to-br from-rose-100 via-stone-100 to-amber-50 shadow-sm ring-1 ring-black/5">
                 {member.imageUrl ? (
                     <img
                         src={member.imageUrl}
@@ -28,31 +31,35 @@ function MemberCard({ member }: { member: SiteMember }) {
                 )}
             </div>
             <figcaption className="mt-3 text-center">
-                <p className="font-serif text-lg leading-tight text-stone-900">{member.name}</p>
+                <p className="text-xl leading-tight" style={{ fontFamily: font }}>
+                    {member.name}
+                </p>
                 {member.role && (
-                    <p className="mt-1 text-[11px] font-medium uppercase tracking-[0.18em] text-rose-700">{member.role}</p>
+                    <p className="mt-1 text-[11px] font-semibold uppercase tracking-[0.18em] opacity-75">{member.role}</p>
                 )}
-                {member.relation && <p className="mt-1 text-sm text-stone-500">{member.relation}</p>}
+                {member.relation && <p className="mt-1 text-sm opacity-60">{member.relation}</p>}
             </figcaption>
         </figure>
     );
 }
 
-function Group({ title, sides }: { title: string; sides: { label: string; members: SiteMember[] }[] }) {
+function Group({ title, sides, font, lineColor }: { title: string; sides: { label: string; members: SiteMember[] }[]; font?: string; lineColor?: string }) {
     const shown = sides.filter((s) => s.members.length > 0);
     if (shown.length === 0) return null;
 
     return (
         <section className="space-y-8">
             <div className="flex items-center gap-4">
-                <span className="h-px flex-1 bg-stone-300" />
-                <h3 className="font-serif text-2xl text-stone-800">{title}</h3>
-                <span className="h-px flex-1 bg-stone-300" />
+                <span className="h-px flex-1" style={{ backgroundColor: lineColor }} />
+                <h3 className="text-2xl" style={{ fontFamily: font }}>
+                    {title}
+                </h3>
+                <span className="h-px flex-1" style={{ backgroundColor: lineColor }} />
             </div>
             <div className={`grid gap-10 ${shown.length > 1 ? "md:grid-cols-2" : ""}`}>
                 {shown.map((side) => (
                     <div key={side.label} className="space-y-5">
-                        <p className="text-center text-xs font-semibold uppercase tracking-[0.25em] text-stone-500">
+                        <p className="text-center text-xs font-semibold uppercase tracking-[0.25em] opacity-60">
                             {side.label}
                         </p>
                         {/* Flex-wrap rather than grid so an odd last card sits centred. */}
@@ -62,7 +69,7 @@ function Group({ title, sides }: { title: string; sides: { label: string; member
                                     key={`${m.name}-${i}`}
                                     className={`w-[calc(50%-0.625rem)] ${shown.length === 1 ? "sm:w-[calc(33.333%-0.84rem)] lg:w-[calc(25%-0.94rem)]" : ""}`}
                                 >
-                                    <MemberCard member={m} />
+                                    <MemberCard member={m} font={font} />
                                 </div>
                             ))}
                         </div>
@@ -73,7 +80,7 @@ function Group({ title, sides }: { title: string; sides: { label: string; member
     );
 }
 
-export default function WeddingParty({ brideName, groomName, weddingParty }: Props) {
+export default function WeddingParty({ brideName, groomName, weddingParty, font, lineColor = "rgba(0,0,0,0.15)" }: Props) {
     const sides: PartySide[] = ["bride", "groom"];
     const bySide = sides.map((side) => ({
         side,
@@ -85,21 +92,12 @@ export default function WeddingParty({ brideName, groomName, weddingParty }: Pro
     const family = bySide.map((s) => ({ label: s.label, members: s.members.filter((m) => isFamilyRole(m.role)) }));
     const isEmpty = bySide.every((s) => s.members.length === 0);
 
-    return (
-        <div className="mx-auto max-w-4xl px-2 py-6 sm:px-4">
-            <header className="mb-12 text-center">
-                <p className="text-xs font-semibold uppercase tracking-[0.3em] text-rose-700">The people beside us</p>
-                <h2 className="mt-3 font-serif text-4xl text-stone-900 sm:text-5xl">Wedding Party</h2>
-            </header>
+    if (isEmpty) return <p className="text-center opacity-70">Our wedding party will be announced soon.</p>;
 
-            {isEmpty ? (
-                <p className="text-center text-stone-500">Our wedding party will be announced soon.</p>
-            ) : (
-                <div className="space-y-16">
-                    <Group title="Attendants" sides={attendants} />
-                    <Group title="Family" sides={family} />
-                </div>
-            )}
+    return (
+        <div className="space-y-16">
+            <Group title="Attendants" sides={attendants} font={font} lineColor={lineColor} />
+            <Group title="Family" sides={family} font={font} lineColor={lineColor} />
         </div>
     );
 }

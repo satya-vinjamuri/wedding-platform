@@ -140,9 +140,7 @@ export default function RSVPForm({ slug }: { slug: string }) {
         'w-full rounded-xl border border-gray-300 bg-white px-4 py-3 text-base focus:border-gray-900 focus:outline-none focus:ring-2 focus:ring-gray-900/10';
 
     return (
-        <div className="mx-auto max-w-2xl rounded-3xl bg-white p-6 font-sans text-gray-800 shadow-xl sm:p-8">
-            <h1 className="mb-2 text-center text-3xl font-semibold tracking-wide">RSVP</h1>
-
+        <div className="mx-auto max-w-2xl rounded-3xl bg-white p-6 font-sans text-gray-800 shadow-xl sm:p-8 [&>*:first-child]:mt-0">
             {!guest && (
                 <form
                     onSubmit={(e) => {
