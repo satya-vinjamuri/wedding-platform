@@ -1,13 +1,16 @@
 // app/privacy-policy.tsx
 import React from 'react';
+import SiteHeader from '@/components/marketing/SiteHeader';
 
 const PrivacyPolicy = () => {
     return (
-        <div className="max-w-3xl mx-auto p-6 text-white-500">
-            <h1 className="text-3xl font-bold mb-4 text-white-500">Privacy Policy</h1>
+        <div className="font-sans">
+        <SiteHeader />
+        <article className="mx-auto max-w-2xl px-5 py-16 leading-relaxed text-foreground sm:px-8 [&_h2]:mb-2 [&_h2]:mt-8 [&_h2]:text-lg [&_h2]:font-medium [&_p]:text-muted-foreground">
+            <h1 className="mb-6 font-serif text-4xl">Privacy Policy</h1>
 
             <p className="mb-4">
-                This Privacy Policy outlines how the RSVP app for Neeraj & Jinal’s wedding ("App") handles user information. We are committed to protecting your privacy and ensuring transparency regarding any data usage.
+                This Privacy Policy outlines how the RSVP app for Neeraj & Jinal’s wedding (&ldquo;App&rdquo;) handles user information. We are committed to protecting your privacy and ensuring transparency regarding any data usage.
             </p>
 
             <h2 className="text-xl font-semibold mt-6 mb-2">Information Collection and Use</h2>
@@ -44,12 +47,13 @@ const PrivacyPolicy = () => {
             <p className="mb-4">
                 If you have any questions about this Privacy Policy, you may contact us at:
                 <br />
-                <a href="mailto:satya.vinjamuri@lambdatechservices.com" className="text-blue-600 underline">
+                <a href="mailto:satya.vinjamuri@lambdatechservices.com" className="text-brand underline">
                     satya.vinjamuri@lambdatechservices.com
                 </a>
             </p>
 
-            <p className="text-sm text-gray-500">This document was last updated on June 25, 2025.</p>
+            <p className="text-sm">This document was last updated on June 25, 2025.</p>
+        </article>
         </div>
     );
 };

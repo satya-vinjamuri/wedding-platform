@@ -42,7 +42,7 @@
 }
 
 body {
-  @apply bg-[#0D0208] text-[#E4D7DE] font-sans;
+  @apply bg-background text-foreground font-sans;
 }
 
 /* globals.css or tailwind.css */

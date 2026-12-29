@@ -1,165 +1,211 @@
-'use client';
-import { useState, useEffect } from "react";
-import { signup, login, loginWithGoogle } from "@/lib/authService";
-import { useRouter } from "next/navigation";
-import { onAuthStateChanged } from "firebase/auth";
-import { auth } from "../../lib/firebaseConfig";
-import Link from "next/link";
-import Image
-    from "next/image";
-import { Button } from "@/components/ui/button";
+/* eslint-disable @next/next/no-img-element -- small static icon */
+"use client";
 
-export default function LoginPage() {
-    const [isSignup, setIsSignup] = useState(true);
+import { Suspense, useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { onAuthStateChanged } from "firebase/auth";
+import { CalendarDays, Check, MailCheck, Users } from "lucide-react";
+import { signup, login, loginWithGoogle } from "@/lib/authService";
+import { auth } from "@/lib/firebaseConfig";
+import { Button } from "@/components/ui/button";
+import { Field, TextInput } from "@/components/dashboard/ui";
+import { Wordmark } from "@/components/marketing/SiteHeader";
+import { PhoneShot } from "@/components/marketing/ui";
+
+// Firebase error codes, in words a couple would understand.
+function friendlyError(err: unknown): string {
+    const code = (err as { code?: string })?.code || "";
+    const messages: Record<string, string> = {
+        "auth/invalid-credential": "That email and password don't match. Please try again.",
+        "auth/wrong-password": "That email and password don't match. Please try again.",
+        "auth/user-not-found": "We couldn't find an account with that email.",
+        "auth/email-already-in-use": "There's already an account with that email. Try logging in.",
+        "auth/weak-password": "Please choose a password with at least 6 characters.",
+        "auth/invalid-email": "That email address doesn't look right.",
+        "auth/too-many-requests": "Too many attempts. Please wait a moment and try again.",
+        "auth/popup-closed-by-user": "The Google window was closed before signing in.",
+    };
+    return messages[code] || (err as Error)?.message || "Something went wrong. Please try again.";
+}
+
+function LoginForm() {
+    const router = useRouter();
+    const params = useSearchParams();
+    const [isSignup, setIsSignup] = useState(params.get("mode") !== "login");
+    const [name, setName] = useState("");
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
     const [confirmPassword, setConfirmPassword] = useState("");
-    const [name, setName] = useState("");
     const [updatesOptIn, setUpdatesOptIn] = useState(false);
     const [error, setError] = useState("");
-    const router = useRouter();
+    const [notice, setNotice] = useState("");
+    const [busy, setBusy] = useState(false);
 
     useEffect(() => {
         const unsubscribe = onAuthStateChanged(auth, (user) => {
-            if (user) {
-                router.push("/app-info");
-            }
+            if (user) router.push("/app-info");
         });
-
         return () => unsubscribe();
-    }, []);
+    }, [router]);
 
+    const switchMode = () => {
+        setIsSignup((v) => !v);
+        setError("");
+        setNotice("");
+    };
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         setError("");
-
+        setNotice("");
         if (isSignup && password !== confirmPassword) {
-            setError("Passwords do not match");
+            setError("Those passwords don't match.");
             return;
         }
-
+        setBusy(true);
         try {
             if (isSignup) {
                 await signup(email, password, name, updatesOptIn);
-                alert("A verification link has been sent to your email. Please verify to continue.");
-                router.push("/log-in")
+                setNotice("Check your inbox: we sent a link to verify your email. Once you've clicked it, log in here.");
+                setIsSignup(false);
+                setPassword("");
+                setConfirmPassword("");
             } else {
                 await login(email, password);
                 router.push("/app-info");
             }
-        } catch (err: any) {
-            setError(err.message || "Something went wrong");
+        } catch (err) {
+            setError(friendlyError(err));
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    const google = async () => {
+        setError("");
+        try {
+            await loginWithGoogle();
+            router.push("/app-info");
+        } catch (err) {
+            setError(friendlyError(err));
         }
     };
 
     return (
-        <div className="min-h-screen bg-[#FFF5F7] text-black flex items-center justify-center px-4">
-            <header className="absolute top-6 left-6">
-                <div className="flex items-center gap-2 text-pink-500 font-bold text-2xl">
-                    <div className="w-6 h-6 border-[2.5px] border-pink-500 rounded-full" />
-                    <a href="/">WedDesigner</a>
-                </div>
-            </header>
-            <div className="w-full max-w-md p-8 bg-[#FFF5F7] rounded-2xl shadow-lg">
-                <h1 className="text-3xl font-semibold text-pink-500 mb-6 text-center">
-                    {isSignup ? "Create an Account" : "Welcome Back"}
-                </h1>
-                <form onSubmit={handleSubmit} className="space-y-5">
-                    {isSignup && (
-                        <input
-                            type="text"
-                            placeholder="Full Name"
-                            value={name}
-                            onChange={(e) => setName(e.target.value)}
-                            className="w-full p-3 rounded-xl bg-[#FFF5F7] text-black border border-pink-500 focus:outline-none focus:ring-2 focus:ring-pink-500"
-                            required
-                        />
-                    )}
+        <div className="w-full max-w-sm">
+            <h1 className="font-serif text-4xl leading-tight text-foreground">{isSignup ? "Start your wedding" : "Welcome back"}</h1>
+            <p className="mt-2 text-muted-foreground">
+                {isSignup ? "Create a free account. Nothing is shared until you publish." : "Log in to keep planning."}
+            </p>
 
-                    <input
-                        type="email"
-                        placeholder="Email"
-                        value={email}
-                        onChange={(e) => setEmail(e.target.value)}
-                        className="w-full p-3 rounded-xl bg-[#FFF5F7] text-black border border-pink-500 focus:outline-none focus:ring-2 focus:ring-pink-500"
-                        required
-                    />
+            <Button type="button" variant="outline" size="lg" className="mt-8 w-full" onClick={google}>
+                <img src="/google_icon.png" alt="" width={18} height={18} /> Continue with Google
+            </Button>
 
-                    <input
+            <div className="my-6 flex items-center gap-3 text-xs text-muted-foreground">
+                <span className="h-px flex-1 bg-border" /> or with email <span className="h-px flex-1 bg-border" />
+            </div>
+
+            <form onSubmit={handleSubmit} className="space-y-4">
+                {isSignup && (
+                    <Field label="Your name" htmlFor="name">
+                        <TextInput id="name" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} required />
+                    </Field>
+                )}
+                <Field label="Email" htmlFor="email">
+                    <TextInput id="email" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+                </Field>
+                <Field label="Password" htmlFor="password" hint={isSignup ? "At least 6 characters." : undefined}>
+                    <TextInput
+                        id="password"
                         type="password"
-                        placeholder="Password"
+                        autoComplete={isSignup ? "new-password" : "current-password"}
                         value={password}
                         onChange={(e) => setPassword(e.target.value)}
-                        className="w-full p-3 rounded-xl bg-[#FFF5F7] text-black border border-pink-500 focus:outline-none focus:ring-2 focus:ring-pink-500"
                         required
                     />
-
-                    {isSignup && (
-                        <>
-                            <input
+                </Field>
+                {isSignup && (
+                    <>
+                        <Field label="Confirm password" htmlFor="confirm">
+                            <TextInput
+                                id="confirm"
                                 type="password"
-                                placeholder="Re-enter Password"
+                                autoComplete="new-password"
                                 value={confirmPassword}
                                 onChange={(e) => setConfirmPassword(e.target.value)}
-                                className="w-full p-3 rounded-xl bg-[#FFF5F7] text-black border border-pink-500 focus:outline-none focus:ring-2 focus:ring-pink-500"
                                 required
                             />
+                        </Field>
+                        <label className="flex items-start gap-2.5 text-sm text-muted-foreground">
+                            <input
+                                type="checkbox"
+                                checked={updatesOptIn}
+                                onChange={() => setUpdatesOptIn(!updatesOptIn)}
+                                className="mt-0.5 h-4 w-4 accent-[rgb(var(--brand))]"
+                            />
+                            Email me product updates and tips
+                        </label>
+                    </>
+                )}
 
-                            <label className="flex items-center text-sm text-black">
-                                <input
-                                    type="checkbox"
-                                    checked={updatesOptIn}
-                                    onChange={() => setUpdatesOptIn(!updatesOptIn)}
-                                    className="mr-2  text-black"
-                                />
-                                I want to receive updates about my app via email
-                            </label>
-                        </>
-                    )}
+                {error && (
+                    <p role="alert" className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">
+                        {error}
+                    </p>
+                )}
+                {notice && (
+                    <p role="status" className="rounded-lg bg-success/10 px-3 py-2 text-sm text-success">
+                        {notice}
+                    </p>
+                )}
 
-                    {error && <p className="text-red-400 text-sm">{error}</p>}
+                <Button type="submit" size="lg" className="w-full" disabled={busy}>
+                    {busy ? "One moment…" : isSignup ? "Create account" : "Log in"}
+                </Button>
+            </form>
 
-                    <button
-                        type="submit"
-                        className="w-full py-3 rounded-xl bg-pink-500 text-black font-bold text-lg hover:bg-pink-400 transition"
-                    >
-                        {isSignup ? "Sign Up" : "Login"}
-                    </button>
-                </form>
+            <p className="mt-6 text-center text-sm text-muted-foreground">
+                {isSignup ? "Already have an account?" : "New here?"}{" "}
+                <button type="button" onClick={switchMode} className="font-medium text-brand hover:underline">
+                    {isSignup ? "Log in" : "Create an account"}
+                </button>
+            </p>
+        </div>
+    );
+}
 
-                <p className="mt-6 text-sm text-center text-black">
-                    {isSignup ? "Already have an account?" : "Don't have an account?"}{" "}
-                    <button
-                        onClick={() => setIsSignup(!isSignup)}
-                        className="text-pink-400 underline ml-1"
-                    >
-                        {isSignup ? "Log in" : "Sign up"}
-                    </button>
-                </p>
-                <div className="my-6 text-center">
-                    <Button
-                        onClick={async () => {
-                            try {
-                                await loginWithGoogle();
-                                router.push("/app-info");
-                            } catch (err: any) {
-                                setError(err.message);
-                            }
-                        }}
-                        className="w-full flex items-center justify-center gap-2 p-6 rounded-xl border border-pink-500 text-black hover:bg-gray-300 transition"
-                    >
-                        <Image
-                            src="/google_icon.png"
-                            alt="Google"
-                            width={30}
-                            height={30}
-                        />
-                        <span className="font-medium" style={{ fontSize: 16 }}>Continue with Google</span>
-                    </Button>
+export default function LoginPage() {
+    return (
+        <div className="grid min-h-screen font-sans lg:grid-cols-[1fr_1fr]">
+            <div className="flex flex-col px-6 py-8 sm:px-12">
+                <Wordmark />
+                <div className="flex flex-1 items-center justify-center py-12">
+                    <Suspense>
+                        <LoginForm />
+                    </Suspense>
                 </div>
-
             </div>
+
+            <aside className="relative hidden overflow-hidden bg-secondary/60 lg:flex lg:flex-col lg:items-center lg:justify-center lg:px-12">
+                <div aria-hidden className="pointer-events-none absolute -right-24 -top-24 h-96 w-96 rounded-full bg-brand-soft blur-3xl" />
+                <PhoneShot src="/assets/itinerary_light.png" alt="A wedding itinerary in the guest app" className="relative w-[300px]" />
+                <ul className="relative mt-4 space-y-2.5 text-sm">
+                    {[
+                        { icon: <CalendarDays size={15} />, text: "A schedule for every event of the weekend" },
+                        { icon: <MailCheck size={15} />, text: "RSVPs per event, counted for you" },
+                        { icon: <Users size={15} />, text: "Website and guest app from one dashboard" },
+                    ].map(({ icon, text }) => (
+                        <li key={text} className="flex items-center gap-3">
+                            <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-card text-brand shadow-xs">{icon}</span>
+                            {text}
+                        </li>
+                    ))}
+                    <li className="flex items-center gap-3 pt-1 text-muted-foreground">
+                        <Check size={15} className="ml-1.5 text-success" /> Free to start
+                    </li>
+                </ul>
+            </aside>
         </div>
     );
 }

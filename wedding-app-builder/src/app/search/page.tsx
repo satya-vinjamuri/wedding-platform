@@ -1,143 +1,115 @@
-'use client';
+"use client";
 
-import { useState } from 'react';
-import { useRouter } from 'next/navigation';
-import Link from 'next/link';
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { ArrowRight, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Menu, X } from "lucide-react";
-import { generateSlug } from '@/lib/generateSlug';
+import SiteHeader from "@/components/marketing/SiteHeader";
+import { Section, SectionHeading } from "@/components/marketing/ui";
+import { Card, Field, Select, TextInput } from "@/components/dashboard/ui";
+import { generateSlug } from "@/lib/generateSlug";
 
-export default function SearchForWeddingSite() {
+const MONTHS = Array.from({ length: 12 }, (_, i) => ({
+    value: String(i + 1).padStart(2, "0"),
+    label: new Date(2000, i).toLocaleString("en-US", { month: "long" }),
+}));
+const THIS_YEAR = new Date().getFullYear();
+const YEARS = Array.from({ length: 5 }, (_, i) => String(THIS_YEAR - 1 + i));
+
+export default function FindACouplePage() {
     const router = useRouter();
-    const [menuOpen, setMenuOpen] = useState(false);
-    const [submitted, setSubmitted] = useState(false);
+    const [code, setCode] = useState("");
+    const [names, setNames] = useState({ brideName: "", groomName: "", month: "", year: "" });
 
-    const [form, setForm] = useState({
-        brideName: '',
-        groomName: '',
-        weddingMonth: '',
-        weddingYear: '',
-    });
-
-    const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-        const { name, value } = e.target;
-        setForm(prev => ({ ...prev, [name]: value }));
-    };
-
-    const handleSelectChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
-        const { name, value } = e.target;
-        setForm(prev => ({ ...prev, [name]: value }));
-    };
-
-    const handleSubmit = (e: React.FormEvent) => {
+    const openCode = (e: React.FormEvent) => {
         e.preventDefault();
-        const { brideName, groomName, weddingMonth, weddingYear } = form;
-        console.log(brideName, groomName, weddingMonth, weddingYear);
+        const clean = code.trim().replace(/\s+/g, "-");
+        if (clean) router.push(`/site/${encodeURIComponent(clean)}`);
+    };
 
-        if (!brideName || !groomName || !weddingMonth || !weddingYear) return;
-        const weddingDate = `${weddingYear}-${weddingMonth}`;
-        const slug = generateSlug(brideName, groomName, weddingDate);
-        console.log("slug", slug);
-        router.push(`/site/${slug}`);
+    // Older weddings got a code built from both full names and the month.
+    const searchNames = (e: React.FormEvent) => {
+        e.preventDefault();
+        const { brideName, groomName, month, year } = names;
+        if (!brideName || !groomName || !month || !year) return;
+        router.push(`/site/${generateSlug(brideName, groomName, `${year}-${month}`)}`);
     };
 
     return (
-        <main className="bg-[#0D0208] text-[#E4D7DE] font-sans min-h-screen overflow-x-hidden">
+        <div className="font-sans">
+            <SiteHeader />
+            <Section>
+                <SectionHeading
+                    eyebrow="Find a couple"
+                    title="Open a couple's wedding"
+                    description="Use the wedding code from the invitation. It's the same code that opens the guest app."
+                />
 
-            {/* Header */}
-            <header className="sticky top-0 z-50 bg-[#0D0208] w-full flex justify-between font-bold items-center px-12 py-6 border-b border-pink-500">
-                <div className="flex items-center gap-2 text-pink-500 font-bold text-2xl">
-                    <div className="w-6 h-6 border-[2.5px] border-pink-500 rounded-full" />
-                    <Link href="/">WedDesigner</Link>
+                <div className="mx-auto mt-12 max-w-xl space-y-6">
+                    <Card>
+                        <form onSubmit={openCode} className="flex flex-col gap-3 sm:flex-row sm:items-end">
+                            <Field label="Wedding code" htmlFor="code" className="flex-1">
+                                <div className="relative">
+                                    <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+                                    <TextInput
+                                        id="code"
+                                        value={code}
+                                        autoCapitalize="none"
+                                        spellCheck={false}
+                                        placeholder="e.g. priya-and-arjun"
+                                        className="h-11 pl-9 text-base"
+                                        onChange={(e) => setCode(e.target.value)}
+                                    />
+                                </div>
+                            </Field>
+                            <Button type="submit" size="lg" disabled={!code.trim()}>
+                                Open <ArrowRight />
+                            </Button>
+                        </form>
+                    </Card>
+
+                    <details className="group rounded-2xl border bg-card shadow-card">
+                        <summary className="cursor-pointer list-none px-6 py-4 text-sm font-medium marker:hidden">
+                            Don&apos;t have the code? Search by names
+                            <span className="float-right text-muted-foreground transition group-open:rotate-45">+</span>
+                        </summary>
+                        <form onSubmit={searchNames} className="space-y-4 border-t px-6 py-5">
+                            <div className="grid gap-4 sm:grid-cols-2">
+                                <Field label="Bride's full name" htmlFor="bride">
+                                    <TextInput id="bride" value={names.brideName} onChange={(e) => setNames({ ...names, brideName: e.target.value })} required />
+                                </Field>
+                                <Field label="Groom's full name" htmlFor="groom">
+                                    <TextInput id="groom" value={names.groomName} onChange={(e) => setNames({ ...names, groomName: e.target.value })} required />
+                                </Field>
+                                <Field label="Month" htmlFor="month">
+                                    <Select id="month" value={names.month} onChange={(e) => setNames({ ...names, month: e.target.value })} required>
+                                        <option value="">Month</option>
+                                        {MONTHS.map((m) => (
+                                            <option key={m.value} value={m.value}>
+                                                {m.label}
+                                            </option>
+                                        ))}
+                                    </Select>
+                                </Field>
+                                <Field label="Year" htmlFor="year">
+                                    <Select id="year" value={names.year} onChange={(e) => setNames({ ...names, year: e.target.value })} required>
+                                        <option value="">Year</option>
+                                        {YEARS.map((y) => (
+                                            <option key={y} value={y}>
+                                                {y}
+                                            </option>
+                                        ))}
+                                    </Select>
+                                </Field>
+                            </div>
+                            <p className="text-xs text-muted-foreground">This only finds couples whose code was made from their names. If it doesn&apos;t work, ask the couple for their code.</p>
+                            <Button type="submit" variant="outline">
+                                Search
+                            </Button>
+                        </form>
+                    </details>
                 </div>
-                <Button className="lg:hidden text-pink-400" onClick={() => setMenuOpen(!menuOpen)}>
-                    {menuOpen ? <X size={28} /> : <Menu size={28} />}
-                </Button>
-                <nav className="hidden lg:flex gap-8 text-sm font-bold">
-                    <Link href="/">Home</Link>
-                    <Link href="/features">Features</Link>
-                    <Link href="/contact-us">Contact</Link>
-                </nav>
-                <div className="hidden lg:flex gap-6 items-center font-bold">
-                    <button
-                        className="bg-pink-500 text-white px-4 py-2 rounded-md text-sm"
-                        onClick={() => router.push('/log-in')}
-                    >Log in</button>
-                    <button className="bg-pink-500 text-white px-4 py-2 rounded-md text-sm">Try it free</button>
-                </div>
-                {menuOpen && (
-                    <div className="absolute top-full left-0 w-full bg-[#0D0208] border-t border-pink-500 py-6 px-6 flex flex-col gap-4 lg:hidden z-50">
-                        <Link href="/" onClick={() => setMenuOpen(false)}>Home</Link>
-                        <Link href="/features" onClick={() => setMenuOpen(false)}>Features</Link>
-                        <Link href="/contact-us" onClick={() => setMenuOpen(false)}>Contact</Link>
-                        <hr className="border-gray-600" />
-                        <Link href="/log-in" className="text-sm" onClick={() => setMenuOpen(false)}>Log in</Link>
-                        <Button onClick={() => setMenuOpen(false)} className="bg-pink-500 text-black px-4 py-2 rounded-md text-sm mt-2">Try it free</Button>
-                    </div>
-                )}
-            </header>
-
-            {/* Search Section */}
-            <section className="w-full flex justify-center px-6 py-20 bg-[#0D0208] text-[#E4D7DE]">
-                <div className="w-full max-w-2xl bg-[#1C0E0E] p-8 rounded-lg shadow-lg">
-                    <h3 className="text-3xl font-bold mb-4 text-pink-400">Find a couple's site and app</h3>
-                    <form onSubmit={handleSubmit} className="flex flex-wrap sm:flex-nowrap gap-4 items-center">
-                        <input
-                            type="text"
-                            name="brideName"
-                            placeholder="Bride name"
-                            value={form.brideName}
-                            onChange={handleChange}
-                            required
-                            className="flex-1 min-w-[150px] bg-white text-black px-4 py-2 rounded-md border border-gray-300"
-                        />
-                        <input
-                            type="text"
-                            name="groomName"
-                            placeholder="Groom name"
-                            value={form.groomName}
-                            onChange={handleChange}
-                            required
-                            className="flex-1 min-w-[150px] bg-white text-black px-4 py-2 rounded-md border border-gray-300"
-                        />
-                        <select
-                            name="weddingMonth"
-                            value={form.weddingMonth}
-                            onChange={handleSelectChange}
-                            required
-                            className="flex-1 min-w-[120px] bg-white text-black px-4 py-2 rounded-md border border-gray-300"
-                        >
-                            <option value="">Month</option>
-                            {[
-                                '01', '02', '03', '04', '05', '06',
-                                '07', '08', '09', '10', '11', '12'
-                            ].map((month, i) => (
-                                <option key={month} value={month}>{new Date(0, i).toLocaleString('default', { month: 'long' })}</option>
-                            ))}
-                        </select>
-                        <select
-                            name="weddingYear"
-                            value={form.weddingYear}
-                            onChange={handleSelectChange}
-                            required
-                            className="flex-1 min-w-[100px] bg-white text-black px-4 py-2 rounded-md border border-gray-300"
-                        >
-                            <option value="">Year</option>
-                            {['2024', '2025', '2026'].map((year) => (
-                                <option key={year} value={year}>{year}</option>
-                            ))}
-                        </select>
-                        <button
-                            type="submit"
-                            className="bg-pink-500 hover:bg-pink-400 transition text-white font-bold px-6 py-2 rounded-full"
-                        >
-                            Search
-                        </button>
-                    </form>
-
-                </div>
-            </section>
-
-        </main>
+            </Section>
+        </div>
     );
 }
