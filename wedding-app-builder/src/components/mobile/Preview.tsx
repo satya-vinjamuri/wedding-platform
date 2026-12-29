@@ -24,10 +24,11 @@ type Props = {
     goBack: () => void;
     isPublished: boolean;
     navigateToSection: (sectionId: string) => void;
-
+    /** Called with the wedding code after a successful publish (which also saves the form). */
+    onPublished?: (slug: string) => void;
 };
 
-export default function Preview({ form, goBack, navigateToSection, isPublished }: Props) {
+export default function Preview({ form, goBack, navigateToSection, isPublished, onPublished }: Props) {
     const { user } = useAuth();
     const [activeTab, setActiveTab] = useState("home");
     const [publishedSlug, setPublishedSlug] = useState<string | null>(null);
@@ -160,6 +161,7 @@ export default function Preview({ form, goBack, navigateToSection, isPublished }
                                 const slug = await handlePublish();
                                 if (slug) {
                                     setPublishedSlug(slug);
+                                    onPublished?.(slug);
                                     setShowSuccessModal(true);
                                 }
                             }}
