@@ -191,6 +191,13 @@ class WeddingConfigProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Deletes the couple's account and everything in it, then returns to the
+  /// entry screen. Throws [AuthException] (e.g. wrong password) on failure.
+  Future<void> deleteOwnerAccount(String password) async {
+    await _authService.deleteAccount(password);
+    await clearWedding();
+  }
+
   /// Clears the current wedding and returns the user to the entry screen.
   /// Signs out of Firebase Auth too if the session was in owner mode.
   Future<void> clearWedding() async {

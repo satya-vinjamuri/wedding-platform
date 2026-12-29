@@ -49,7 +49,7 @@ class WeddingApp extends StatelessWidget {
     final config = configProvider.config;
 
     return MaterialApp(
-      title: config?.appName ?? 'WeddingApp',
+      title: config?.appName ?? 'WedDesigner',
       theme: config != null
           ? WeddingTheme.buildFrom(config)
           : WeddingTheme.defaultTheme(),
