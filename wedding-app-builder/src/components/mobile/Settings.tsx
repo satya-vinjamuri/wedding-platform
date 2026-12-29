@@ -1,480 +1,230 @@
 "use client";
 
+// "FAQs & contacts": answers to common guest questions, who to call on the day,
+// privacy passwords and guest reminders in the app.
+
 import React from "react";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
-import { Button } from "@/components/ui/button";
+import { Lock, MessageCircleQuestion, Phone, Plus, ShieldCheck, Trash2 } from "lucide-react";
 import { FormState } from "@/types/FormState";
-import { X } from "lucide-react";
+import { CUSTOM_QUESTION_KEY, faqQuestion } from "@/lib/faq";
+import { Button } from "@/components/ui/button";
+import { Card, EmptyState, Field, IconButton, PageHeader, StepNav, TextArea, TextInput, ToggleRow } from "@/components/dashboard/ui";
 import Notifications from "./Notifications";
 
-interface FAQItem {
-    question: string;
-    answer: string;
-    customQuestion: string;
-}
-
-interface ContactInfo {
-    name: string;
-    phone: string;
-}
+type FAQItem = FormState["faqs"][number];
 
 type Props = {
     form: FormState;
-    handleChange: (field: keyof FormState, value: any) => void;
+    handleChange: (field: keyof FormState, value: unknown) => void;
     goNext: () => void;
     goBack: () => void;
 };
 
+const COMMON_QUESTIONS = [
+    "What time should we arrive?",
+    "Is there a dress code?",
+    "Will there be parking available?",
+    "Are kids allowed?",
+    "Can I bring a plus-one?",
+    "What's the venue address?",
+];
+
 const Settings: React.FC<Props> = ({ form, handleChange, goNext, goBack }) => {
-    if (!form.enableSettings) return null;
+    const faqs = form.faqs || [];
+    const contacts = form.contactInfo || [];
 
-    const updateFAQ = (index: number, field: keyof FAQItem, value: string) => {
-        const newFAQs = [...(form.faqs || [])];
-        newFAQs[index] = { ...newFAQs[index], [field]: value };
-        handleChange("faqs", newFAQs);
-    };
+    const setFaqs = (next: FAQItem[]) => handleChange("faqs", next);
+    const setQuestion = (index: number, text: string) =>
+        setFaqs(
+            faqs.map((f, i) =>
+                i !== index ? f : f.question === CUSTOM_QUESTION_KEY ? { ...f, customQuestion: text } : { ...f, question: text }
+            )
+        );
+    const addFaq = (question = "") => setFaqs([...faqs, { question, answer: "", customQuestion: "" }]);
 
-    const addFAQ = () => {
-        const newFAQs = [...(form.faqs || []), { question: "", answer: "" }];
-        handleChange("faqs", newFAQs);
-    };
+    const usedQuestions = new Set(faqs.map((f) => faqQuestion(f).toLowerCase()));
+    const suggestions = COMMON_QUESTIONS.filter((q) => !usedQuestions.has(q.toLowerCase()));
 
-    const removeFAQ = (index: number) => {
-        const newFAQs = [...(form.faqs || [])];
-        newFAQs.splice(index, 1);
-        handleChange("faqs", newFAQs);
-    };
-
-    const updateContact = (index: number, field: keyof ContactInfo, value: string) => {
-        const newContacts = [...(form.contactInfo || [])];
-        newContacts[index] = { ...newContacts[index], [field]: value };
-        handleChange("contactInfo", newContacts);
-    };
-
-    const addContact = () => {
-        const newContacts = [...(form.contactInfo || []), { name: "", phone: "" }];
-        handleChange("contactInfo", newContacts);
-    };
-
-    const removeContact = (index: number) => {
-        const newContacts = [...(form.contactInfo || [])];
-        newContacts.splice(index, 1);
-        handleChange("contactInfo", newContacts);
-    };
+    const setContacts = (next: FormState["contactInfo"]) => handleChange("contactInfo", next);
 
     return (
-        <div className="max-w-2xl space-y-6 text-cocoa">
-            <h2 className="text-2xl font-bold text-pink-400">Settings</h2>
+        <div>
+            <PageHeader
+                eyebrow="Your wedding"
+                title="FAQs & contacts"
+                description="Answer the questions guests always ask, so they don't have to text you."
+            />
 
-            <div>
-                <Label className="text-mauve pb-2 text-lg font-semibold">FAQs</Label>
-                {(form.faqs || []).map((faq, index) => (
-                    <div key={index} className="relative p-4 rounded-md border border-mauve bg-petal mb-4 space-y-2">
+            <div className="space-y-6">
+                <Card
+                    title="Questions & answers"
+                    actions={
+                        faqs.length > 0 && (
+                            <Button variant="ghost" size="sm" onClick={() => addFaq()}>
+                                <Plus /> Add question
+                            </Button>
+                        )
+                    }
+                >
+                    {faqs.length === 0 ? (
+                        <EmptyState
+                            icon={<MessageCircleQuestion size={20} />}
+                            title="No questions yet"
+                            description="Pick a common one below or write your own."
+                            action={
+                                <Button variant="outline" onClick={() => addFaq()}>
+                                    <Plus /> Write a question
+                                </Button>
+                            }
+                        />
+                    ) : (
+                        <div className="space-y-3">
+                            {faqs.map((faq, index) => (
+                                <div key={index} className="rounded-xl border bg-background/60 p-4">
+                                    <div className="flex gap-2">
+                                        <div className="min-w-0 flex-1 space-y-3">
+                                            <TextInput
+                                                aria-label={`Question ${index + 1}`}
+                                                value={faqQuestion(faq)}
+                                                placeholder="Question"
+                                                className="font-medium"
+                                                onChange={(e) => setQuestion(index, e.target.value)}
+                                            />
+                                            <TextArea
+                                                aria-label={`Answer ${index + 1}`}
+                                                rows={2}
+                                                className="min-h-[72px]"
+                                                value={faq.answer}
+                                                placeholder="Your answer"
+                                                onChange={(e) => setFaqs(faqs.map((f, i) => (i === index ? { ...f, answer: e.target.value } : f)))}
+                                            />
+                                        </div>
+                                        <IconButton label={`Remove question ${index + 1}`} tone="danger" onClick={() => setFaqs(faqs.filter((_, i) => i !== index))}>
+                                            <Trash2 size={15} />
+                                        </IconButton>
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    )}
 
-                        <Button
-                            onClick={() => removeFAQ(index)}
-                            className="absolute top-1 left-1 text-red-500 hover:text-red-700"
-                            aria-label="Remove FAQ"
+                    {suggestions.length > 0 && (
+                        <div className="mt-5">
+                            <p className="mb-2 text-sm text-muted-foreground">Common questions</p>
+                            <div className="flex flex-wrap gap-2">
+                                {suggestions.map((q) => (
+                                    <button
+                                        key={q}
+                                        type="button"
+                                        onClick={() => addFaq(q)}
+                                        className="inline-flex items-center gap-1.5 rounded-full border bg-card px-3 py-1.5 text-sm shadow-xs transition hover:border-brand/50 hover:text-brand"
+                                    >
+                                        <Plus size={13} /> {q}
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+                    )}
+                </Card>
+
+                <Card
+                    title="Day-of contacts"
+                    description="Who guests can call or text for help, like your planner or a best friend."
+                    actions={
+                        contacts.length > 0 && (
+                            <Button variant="ghost" size="sm" onClick={() => setContacts([...contacts, { name: "", phone: "", email: "" }])}>
+                                <Plus /> Add contact
+                            </Button>
+                        )
+                    }
+                >
+                    {contacts.length === 0 ? (
+                        <EmptyState
+                            icon={<Phone size={20} />}
+                            title="No contacts yet"
+                            action={
+                                <Button variant="outline" onClick={() => setContacts([{ name: "", phone: "", email: "" }])}>
+                                    <Plus /> Add a contact
+                                </Button>
+                            }
+                        />
+                    ) : (
+                        <div className="space-y-3">
+                            {contacts.map((contact, index) => (
+                                <div key={index} className="flex items-end gap-2">
+                                    <div className="grid min-w-0 flex-1 gap-3 sm:grid-cols-2">
+                                        <Field label="Name" htmlFor={`contact-name-${index}`} className={index > 0 ? "[&>label]:sm:sr-only" : ""}>
+                                            <TextInput
+                                                id={`contact-name-${index}`}
+                                                value={contact.name}
+                                                placeholder="e.g. Meera (planner)"
+                                                onChange={(e) => setContacts(contacts.map((c, i) => (i === index ? { ...c, name: e.target.value } : c)))}
+                                            />
+                                        </Field>
+                                        <Field label="Phone" htmlFor={`contact-phone-${index}`} className={index > 0 ? "[&>label]:sm:sr-only" : ""}>
+                                            <TextInput
+                                                id={`contact-phone-${index}`}
+                                                type="tel"
+                                                value={contact.phone}
+                                                placeholder="(555) 123-4567"
+                                                onChange={(e) => setContacts(contacts.map((c, i) => (i === index ? { ...c, phone: e.target.value } : c)))}
+                                            />
+                                        </Field>
+                                    </div>
+                                    <IconButton label={`Remove ${contact.name || "contact"}`} tone="danger" className="mb-1" onClick={() => setContacts(contacts.filter((_, i) => i !== index))}>
+                                        <Trash2 size={15} />
+                                    </IconButton>
+                                </div>
+                            ))}
+                        </div>
+                    )}
+                </Card>
+
+                <Card title="Privacy" description="Keep your wedding details to the people you invite.">
+                    <div className="divide-y">
+                        <ToggleRow
+                            icon={<Lock size={18} />}
+                            title="Guest password"
+                            description="Guests enter this before they can see your site or open your wedding in the app."
+                            checked={!!form.enablePassword}
+                            onCheckedChange={(v) => handleChange("enablePassword", v)}
                         >
-                            <X size={16} />
-                        </Button>
-                        <br />
-                        <div className="space-y-2">
-
-                            <select
-                                value={faq.question}
-                                onChange={(e) => updateFAQ(index, "question", e.target.value)}
-                                className="bg-white text-cocoa border border-mauve px-3 py-2 rounded w-full"
-                            >
-                                <option value="">Select a common question</option>
-                                <option value="What time should we arrive?">What time should we arrive?</option>
-                                <option value="Is there a dress code?">Is there a dress code?</option>
-                                <option value="Will there be parking available?">Will there be parking available?</option>
-                                <option value="Are kids allowed?">Are kids allowed?</option>
-                                <option value="What's the venue address?">What's the venue address?</option>
-                                <option value="type your own">My own question</option>
-                            </select>
-
-                            {faq.question === "type your own" && (
-                                <Input
-                                    type="text"
-                                    placeholder="Enter your question..."
-                                    value={faq.customQuestion || ""}
-                                    onChange={(e) => updateFAQ(index, "customQuestion", e.target.value)}
-                                    className="bg-white text-cocoa border border-mauve w-full"
+                            <Field label="Password" htmlFor="guest-password" hint="Share it on your invitations.">
+                                <TextInput
+                                    id="guest-password"
+                                    className="max-w-xs"
+                                    value={form.appPassword || ""}
+                                    autoComplete="off"
+                                    onChange={(e) => handleChange("appPassword", e.target.value)}
                                 />
-                            )}
-                        </div>
-
-                        <Textarea
-                            placeholder="Answer"
-                            value={faq.answer}
-                            onChange={(e) => updateFAQ(index, "answer", e.target.value)}
-                            className="bg-white text-cocoa border border-mauve"
-                        />
-
-                    </div>
-                ))}
-                <Button type="button" className="bg-pink-400 text-white font-bold" onClick={addFAQ}>
-                    + Add FAQ
-                </Button>
-            </div>
-
-            <div>
-                <Label className="text-mauve pb-2 font-semibold text-lg">Contact Information</Label>
-                {(form.contactInfo || []).map((contact, index) => (
-                    <div key={index} className="relative p-4 rounded-md border border-mauve bg-petal mb-4 space-y-2">
-                        <Input
-                            type="text"
-                            placeholder="Name"
-                            value={contact.name}
-                            onChange={(e) => updateContact(index, "name", e.target.value)}
-                            className="bg-white text-cocoa border border-mauve"
-                        />
-                        <Input
-                            type="text"
-                            placeholder="Phone Number"
-                            value={contact.phone}
-                            onChange={(e) => updateContact(index, "phone", e.target.value)}
-                            className="bg-white text-cocoa border border-mauve"
-                        />
-                        <button
-                            onClick={() => removeContact(index)}
-                            className="absolute top-2 right-2 text-red-500 hover:text-red-700"
-                            aria-label="Remove contact"
+                            </Field>
+                        </ToggleRow>
+                        <ToggleRow
+                            icon={<ShieldCheck size={18} />}
+                            title="Admin password"
+                            description="Opens the mobile app in admin mode, for you or your planner."
+                            checked={!!form.enableAdminPassword}
+                            onCheckedChange={(v) => handleChange("enableAdminPassword", v)}
                         >
-                            <X size={16} />
-                        </button>
+                            <Field label="Admin password" htmlFor="admin-password" hint="Use something different from the guest password.">
+                                <TextInput
+                                    id="admin-password"
+                                    className="max-w-xs"
+                                    value={form.adminAppPassword || ""}
+                                    autoComplete="off"
+                                    onChange={(e) => handleChange("adminAppPassword", e.target.value)}
+                                />
+                            </Field>
+                        </ToggleRow>
                     </div>
-                ))}
-                <Button type="button" className="bg-pink-400 text-white font-bold" onClick={addContact}>
-                    + Add Contact
-                </Button>
+                </Card>
+
+                <Notifications form={form} handleChange={handleChange} />
             </div>
 
-            <div className="flex flex-wrap gap-8">
-                <div className="flex-1 min-w-[300px]">
-                    <div className="flex items-center gap-2">
-                        <Label className="text-black font-bold text-lg">App Password Protection</Label>
-                        <div className="relative group cursor-pointer">
-                            <span className="text-white bg-gray-500 rounded-full px-2 text-xs font-bold">?</span>
-                            <div className="absolute left-0 z-10  ml-[-200px] hidden group-hover:block w-64 p-2 bg-black text-white text-sm rounded shadow-lg top-full mt-1">
-                                Enable this to require a password before any of your guests can access the app and wedding details.
-                            </div>
-                        </div>
-                    </div>
-                    <div className="flex items-center gap-2 mt-2">
-                        <input
-                            type="checkbox"
-                            id="enablePassword"
-                            checked={form.enablePassword || false}
-                            onChange={(e) => handleChange("enablePassword", e.target.checked)}
-                            className="w-4 h-4"
-                        />
-                        <label htmlFor="enablePassword" className="text-cocoa">
-                            Enable password for app access
-                        </label>
-                    </div>
-                    {form.enablePassword && (
-                        <div className="mt-4">
-                            <Label htmlFor="appPassword" className="text-mauve font-semibold">Password</Label>
-                            <Input
-                                type="text"
-                                id="appPassword"
-                                placeholder="Enter app password"
-                                value={form.appPassword || ""}
-                                onChange={(e) => handleChange("appPassword", e.target.value)}
-                                className="mt-1 bg-white text-cocoa border border-mauve"
-                            />
-                        </div>
-                    )}
-                </div>
-
-                <div className="flex-1 min-w-[300px]">
-                    <div className="flex items-center gap-2">
-                        <Label className="text-black font-bold text-lg">Admin App Password Protection</Label>
-                        <div className="relative group cursor-pointer">
-                            <span className="text-white bg-gray-500 rounded-full px-2 text-xs font-bold">?</span>
-                            <div className="absolute left-0 z-10 ml-[-250px] hidden group-hover:block w-70 p-2 bg-black text-white text-sm rounded shadow-lg top-full mt-1">
-                                Enable this to require a password before accessing the admin area of your app.
-                            </div>
-                        </div>
-                    </div>
-                    <div className="flex items-center gap-2 mt-2">
-                        <input
-                            type="checkbox"
-                            id="enableAdminPassword"
-                            checked={form.enableAdminPassword || false}
-                            onChange={(e) => handleChange("enableAdminPassword", e.target.checked)}
-                            className="w-4 h-4"
-                        />
-                        <label htmlFor="enableAdminPassword" className="text-cocoa">
-                            Enable password for administrator access
-                        </label>
-                    </div>
-                    {form.enableAdminPassword && (
-                        <div className="mt-4">
-                            <Label htmlFor="adminAppPassword" className="text-mauve font-semibold">Password</Label>
-                            <Input
-                                type="text"
-                                id="adminAppPassword"
-                                placeholder="Enter admin app password"
-                                value={form.adminAppPassword || ""}
-                                onChange={(e) => handleChange("adminAppPassword", e.target.value)}
-                                className="mt-1 bg-white text-cocoa border border-mauve"
-                            />
-                        </div>
-                    )}
-                </div>
-                <div className="w-full">
-                    <Notifications form={form} handleChange={handleChange as (field: string, value: any) => void} />
-                </div>
-
-                <div className="flex justify-start gap-4 pb-4">
-                    <Button variant="outline" className="font-bold" onClick={goBack}>
-                        Back
-                    </Button>
-                    <Button className="bg-pink-400 text-white font-bold" onClick={goNext}>
-                        Next
-                    </Button>
-                </div>
-            </div>
-        </div >
+            <StepNav onBack={goBack} onNext={goNext} />
+        </div>
     );
 };
 
 export default Settings;
-
-
-// "use client";
-
-// import React from "react";
-// import { Input } from "@/components/ui/input";
-// import { Label } from "@/components/ui/label";
-// import { Textarea } from "@/components/ui/textarea";
-// import { Button } from "@/components/ui/button";
-// import { FormState } from "@/types/FormState";
-
-// interface FAQItem {
-//     question: string;
-//     answer: string;
-// }
-
-// interface ContactInfo {
-//     name: string;
-//     phone: string;
-// }
-
-// type Props = {
-//     form: FormState;
-//     handleChange: (field: keyof FormState, value: any) => void;
-//     goNext: () => void;
-//     goBack: () => void;
-// };
-
-// const Settings: React.FC<Props> = ({ form, handleChange, goNext, goBack }) => {
-//     const isSubmitted = form.isSubmitted;
-//     if (!form.enableSettings) return null;
-
-//     const updateFAQ = (index: number, field: keyof FAQItem, value: string) => {
-//         const newFAQs = [...(form.faqs || [])];
-//         newFAQs[index] = { ...newFAQs[index], [field]: value };
-//         handleChange("faqs", newFAQs);
-//     };
-
-//     const addFAQ = () => {
-//         const newFAQs = [...(form.faqs || []), { question: "", answer: "" }];
-//         handleChange("faqs", newFAQs);
-//     };
-
-//     const removeFAQ = (index: number) => {
-//         const newFAQs = [...(form.faqs || [])];
-//         newFAQs.splice(index, 1);
-//         handleChange("faqs", newFAQs);
-//     };
-
-//     const updateContact = (index: number, field: keyof ContactInfo, value: string) => {
-//         const newContacts = [...(form.contactInfo || [])];
-//         newContacts[index] = { ...newContacts[index], [field]: value };
-//         handleChange("contactInfo", newContacts);
-//     };
-
-//     const addContact = () => {
-//         const newContacts = [...(form.contactInfo || []), { name: "", phone: "" }];
-//         handleChange("contactInfo", newContacts);
-//     };
-
-//     const removeContact = (index: number) => {
-//         const newContacts = [...(form.contactInfo || [])];
-//         newContacts.splice(index, 1);
-//         handleChange("contactInfo", newContacts);
-//     };
-
-//     return (
-//         <div className="max-w-xxl space-y-6">
-//             <h2 className="text-2xl font-semibold text-pink-400">Settings</h2>
-
-//             <div>
-//                 <Label className="text-pink-500 pb-2 font-semibold">FAQs</Label>
-//                 {(form.faqs || []).map((faq, index) => (
-//                     <div key={index} className="mb-4 p-4 bg-[#1A1A1A] rounded-md space-y-2">
-//                         <Input
-//                             type="text"
-//                             placeholder="Question"
-//                             value={faq.question}
-//                             onChange={(e) => updateFAQ(index, "question", e.target.value)}
-//
-//                         />
-//                         <Textarea
-//                             placeholder="Answer"
-//                             value={faq.answer}
-//                             onChange={(e) => updateFAQ(index, "answer", e.target.value)}
-//
-//                         />
-//                         {!isSubmitted && (
-//                             <Button
-//                                 type="button"
-//                                 variant="ghost"
-//                                 className="text-red-400 hover:text-red-600"
-//                                 onClick={() => removeFAQ(index)}
-//                             >
-//                                 Remove
-//                             </Button>
-//                         )}
-//                     </div>
-//                 ))}
-//                 {!isSubmitted && (
-//                     <Button type="button" className="bg-pink-500 text-black font-bold" onClick={addFAQ}>
-//                         Add FAQ
-//                     </Button>
-//                 )}
-//             </div>
-
-//             <div>
-//                 <Label className="text-pink-500 pb-2 font-semibold">Contact Information</Label>
-//                 {(form.contactInfo || []).map((contact, index) => (
-//                     <div key={index} className="mb-4 p-4 bg-[#1A1A1A] rounded-md space-y-2">
-//                         <Input
-//                             type="text"
-//                             placeholder="Name"
-//                             value={contact.name}
-//                             onChange={(e) => updateContact(index, "name", e.target.value)}
-//
-//                         />
-//                         <Input
-//                             type="text"
-//                             placeholder="Phone Number"
-//                             value={contact.phone}
-//                             onChange={(e) => updateContact(index, "phone", e.target.value)}
-//
-//                         />
-//                         {!isSubmitted && (
-//                             <Button
-//                                 type="button"
-//                                 variant="ghost"
-//                                 className="text-red-400 hover:text-red-600"
-//                                 onClick={() => removeContact(index)}
-//                             >
-//                                 Remove
-//                             </Button>
-//                         )}
-//                     </div>
-//                 ))}
-//                 {!isSubmitted && (
-//                     <Button type="button" className="bg-pink-500 text-black font-bold" onClick={addContact}>
-//                         Add Contact
-//                     </Button>
-//                 )}
-//             </div>
-
-//             <div className="flex flex-wrap gap-8">
-//                 <div className="flex-1 min-w-[300px]">
-//                     <div className="flex items-center gap-2">
-//                         <Label className="text-pink-500 font-semibold">App Password Protection</Label>
-//                         <div className="relative group cursor-pointer">
-//                             <span className="text-white bg-gray-500 rounded-full px-2 text-xs font-bold">?</span>
-//                             <div className="absolute z-10 hidden group-hover:block w-64 p-2 bg-black text-white text-sm rounded shadow-lg top-full mt-1">
-//                                 Enable this to require a password before any of your guests can access the app and wedding details.
-//                             </div>
-//                         </div>
-//                     </div>
-//                     <div className="flex items-center gap-2 mt-2">
-//                         <input
-//                             type="checkbox"
-//                             id="enablePassword"
-//                             checked={form.enablePassword || false}
-//                             onChange={(e) => handleChange("enablePassword", e.target.checked)}
-//                             className="w-4 h-4"
-//
-//                         />
-//                         <label htmlFor="enablePassword" className="text-white-500">
-//                             Enable password for app access
-//                         </label>
-//                     </div>
-//                     {form.enablePassword && (
-//                         <div className="mt-4">
-//                             <Label htmlFor="appPassword" className="text-pink-500 font-semibold">Password</Label>
-//                             <Input
-//                                 type="text"
-//                                 id="appPassword"
-//                                 placeholder="Enter app password"
-//                                 value={form.appPassword || ""}
-//                                 onChange={(e) => handleChange("appPassword", e.target.value)}
-//                                 className="mt-1"
-//
-//                             />
-//                         </div>
-//                     )}
-//                 </div>
-
-//                 <div className="flex-1 min-w-[300px]">
-// <div className="flex items-center gap-2">
-//     <Label className="text-pink-500 font-semibold">Admin App Password Protection</Label>
-//     <div className="relative group cursor-pointer">
-//         <span className="text-white bg-gray-500 rounded-full px-2 text-xs font-bold">?</span>
-//         <div className="absolute z-10 hidden group-hover:block w-64 p-2 bg-black text-white text-sm rounded shadow-lg top-full mt-1">
-//             Enable this to require a password before accessing the admin area of your app.
-//         </div>
-//     </div>
-// </div>
-//                     <div className="flex items-center gap-2 mt-2">
-//                         <input
-//                             type="checkbox"
-//                             id="enableAdminPassword"
-//                             checked={form.enableAdminPassword || false}
-//                             onChange={(e) => handleChange("enableAdminPassword", e.target.checked)}
-//                             className="w-4 h-4"
-//
-//                         />
-//                         <label htmlFor="enableAdminPassword" className="text-white-500">
-//                             Enable password for administrator access
-//                         </label>
-//                     </div>
-//                     {form.enableAdminPassword && (
-//                         <div className="mt-4">
-//                             <Label htmlFor="adminAppPassword" className="text-pink-500 font-semibold">Password</Label>
-//                             <Input
-//                                 type="text"
-//                                 id="adminAppPassword"
-//                                 placeholder="Enter admin app password"
-//                                 value={form.adminAppPassword || ""}
-//                                 onChange={(e) => handleChange("adminAppPassword", e.target.value)}
-//                                 className="mt-1"
-//
-//                             />
-//                         </div>
-//                     )}
-//                 </div>
-//             </div>
-
-//             <div className="flex justify-start gap-4 pt-4">
-//                 <Button variant="outline" className="font-bold" onClick={goBack}>Back</Button>
-//                 <Button className="bg-purple-500 text-black font-bold" onClick={goNext}>Next</Button>
-//             </div>
-//         </div>
-//     );
-// };
-
-// export default Settings;

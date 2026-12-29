@@ -11,6 +11,7 @@ import {
 
 import { initials, isFamilyRole, namedMembers, sortByRole } from "@/lib/weddingParty";
 import { PartyMember } from "@/types/FormState";
+import { faqQuestion } from "@/lib/faq";
 
 type Props = {
     form: FormState;
@@ -292,7 +293,7 @@ export default function AppPreviewRenderer({ form, activeTab, setActiveTab }: Pr
                                         <ul className="space-y-3">
                                             {form.faqs.map((faq, index) => (
                                                 <li key={index}>
-                                                    <p className="font-bold">{faq.question}</p>
+                                                    <p className="font-bold">{faqQuestion(faq)}</p>
                                                     <p className="text-gray-300">{faq.answer}</p>
                                                 </li>
                                             ))}

@@ -1,6 +1,7 @@
 'use client';
 
 import { FormState } from "@/types/FormState";
+import { faqQuestion } from "@/lib/faq";
 
 export default function Contact({ form }: { form: FormState }) {
 
@@ -32,15 +33,15 @@ export default function Contact({ form }: { form: FormState }) {
                                 key={idx}
                                 className="bg-white border border-pink-300 rounded-xl p-5 shadow-sm"
                             >
-                                <p className="font-semibold text-lg mb-2">{faq.question}</p>
+                                <p className="font-semibold text-lg mb-2">{faqQuestion(faq)}</p>
                                 <p className="text-gray-700">{faq.answer}</p>
                             </li>
                         ))}
                     </ul>
                 </section>
             )}
-            {/* FAQs */}
-            {form.faqs && form.faqs.length > 0 && (
+            {/* Contacts */}
+            {form.contactInfo && form.contactInfo.length > 0 && (
                 <section className="space-y-2">
                     <h2 className="text-2xl font-extrabold tracking-wide text-[#D14D72]">
                         Call/Text for help!
