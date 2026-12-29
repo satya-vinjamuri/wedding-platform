@@ -32,6 +32,7 @@ export interface PartyMember {
     role: string;
     relation: string;
     image: File | null;
+    imageUrl?: string | null;
 }
 
 export interface FormState {

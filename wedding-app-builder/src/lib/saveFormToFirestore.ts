@@ -22,7 +22,8 @@ export async function saveFormToFirestore(user: User, form: FormState): Promise<
         // Story section images
         if (form.storySections) {
             formCopy.storySections = await Promise.all(form.storySections.map(async (section, index) => {
-                let imageUrl = null;
+                // Keep the previously uploaded photo unless a new file was picked.
+                let imageUrl: string | null = section.imageUrl || null;
 
                 if (section.image instanceof File) {
                     const imageRef = ref(storage, `weddingApps/${user.uid}/storySection_${index}.jpg`);
@@ -41,7 +42,8 @@ export async function saveFormToFirestore(user: User, form: FormState): Promise<
         // Wedding party images
         const uploadPartyImages = async (members: PartyMember[], role: "bride" | "groom") =>
             Promise.all(members.map(async (member, index) => {
-                let imageUrl = null;
+                // Keep the previously uploaded photo unless a new file was picked.
+                let imageUrl: string | null = member.imageUrl || null;
 
                 if (member.image instanceof File) {
                     const imageRef = ref(storage, `weddingApps/${user.uid}/party_${role}_${index}.jpg`);
