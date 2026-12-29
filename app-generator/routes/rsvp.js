@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
-const db = require('../firebase/firebase');
+const admin = require('firebase-admin');
+const db = require('../firebase/firebase'); // also initializes firebase-admin
 
 // Firestore-backed RSVP API. Replaces the old Google Apps Script /
 // Google Sheets flow — every couple used to share one hardcoded Apps
@@ -46,6 +47,39 @@ async function guestsCollection(slug) {
   const weddingRef = await getWeddingDocRef(slug);
   if (!weddingRef) return null;
   return weddingRef.collection('guests');
+}
+
+// Couple-only routes (guest list, guest edits, RSVP summary) must come from
+// the wedding's owner. The web app sends the owner's Firebase ID token; the
+// weddingApps doc id is the owner's uid. Guest-facing routes (lookup, submit)
+// stay public.
+async function requireOwner(req, res, next) {
+  const match = (req.headers.authorization || '').match(/^Bearer (.+)$/);
+  if (!match) {
+    return res.status(401).json({ error: 'Sign in to manage this wedding.' });
+  }
+
+  let decoded;
+  try {
+    decoded = await admin.auth().verifyIdToken(match[1]);
+  } catch (error) {
+    return res.status(401).json({ error: 'Your session has expired. Please sign in again.' });
+  }
+
+  try {
+    const weddingRef = await getWeddingDocRef(req.params.slug);
+    if (!weddingRef) {
+      return res.status(404).json({ error: 'Wedding not found.' });
+    }
+    if (weddingRef.id !== decoded.uid) {
+      return res.status(403).json({ error: 'You do not have access to this wedding.' });
+    }
+    req.guestsRef = weddingRef.collection('guests');
+    return next();
+  } catch (error) {
+    console.error('Error checking wedding owner:', error);
+    return res.status(500).json({ error: 'Failed to check access.' });
+  }
 }
 
 function serializeGuest(doc) {
@@ -138,14 +172,10 @@ router.post('/:slug/submit', async (req, res) => {
 });
 
 // GET /api/rsvp/:slug/guests — full guest list, for the couple's admin dashboard.
-router.get('/:slug/guests', async (req, res) => {
-  const { slug } = req.params;
+router.get('/:slug/guests', requireOwner, async (req, res) => {
 
   try {
-    const guestsRef = await guestsCollection(slug);
-    if (!guestsRef) {
-      return res.status(404).json({ error: 'Wedding not found.' });
-    }
+    const { guestsRef } = req;
 
     const snapshot = await guestsRef.get();
     const guests = snapshot.docs.map(serializeGuest);
@@ -158,8 +188,7 @@ router.get('/:slug/guests', async (req, res) => {
 
 // POST /api/rsvp/:slug/guests — add one or bulk-import guests.
 // body: { guests: [{ name, phone, allowedGuests, invitedEvents }] }
-router.post('/:slug/guests', async (req, res) => {
-  const { slug } = req.params;
+router.post('/:slug/guests', requireOwner, async (req, res) => {
   const guests = Array.isArray(req.body?.guests) ? req.body.guests : null;
 
   if (!guests || guests.length === 0) {
@@ -167,10 +196,7 @@ router.post('/:slug/guests', async (req, res) => {
   }
 
   try {
-    const guestsRef = await guestsCollection(slug);
-    if (!guestsRef) {
-      return res.status(404).json({ error: 'Wedding not found.' });
-    }
+    const { guestsRef } = req;
 
     const batch = db.batch();
     const created = [];
@@ -206,15 +232,12 @@ router.post('/:slug/guests', async (req, res) => {
 
 // PATCH /api/rsvp/:slug/guests/:guestId — edit a guest's details.
 // body: any of { name, phone, allowedGuests, invitedEvents }
-router.patch('/:slug/guests/:guestId', async (req, res) => {
-  const { slug, guestId } = req.params;
+router.patch('/:slug/guests/:guestId', requireOwner, async (req, res) => {
+  const { guestId } = req.params;
   const { name, phone, allowedGuests, invitedEvents } = req.body || {};
 
   try {
-    const guestsRef = await guestsCollection(slug);
-    if (!guestsRef) {
-      return res.status(404).json({ error: 'Wedding not found.' });
-    }
+    const { guestsRef } = req;
 
     const ref = guestsRef.doc(guestId);
     const doc = await ref.get();
@@ -248,13 +271,10 @@ router.patch('/:slug/guests/:guestId', async (req, res) => {
 });
 
 // DELETE /api/rsvp/:slug/guests/:guestId
-router.delete('/:slug/guests/:guestId', async (req, res) => {
-  const { slug, guestId } = req.params;
+router.delete('/:slug/guests/:guestId', requireOwner, async (req, res) => {
+  const { guestId } = req.params;
   try {
-    const guestsRef = await guestsCollection(slug);
-    if (!guestsRef) {
-      return res.status(404).json({ error: 'Wedding not found.' });
-    }
+    const { guestsRef } = req;
 
     await guestsRef.doc(guestId).delete();
     return res.status(204).send();
@@ -266,14 +286,10 @@ router.delete('/:slug/guests/:guestId', async (req, res) => {
 
 // GET /api/rsvp/:slug/summary — per-event confirmed/declined/no-response counts.
 // Replaces the old client-side EVENT_CODE_MAP parsing of a Google Sheet.
-router.get('/:slug/summary', async (req, res) => {
-  const { slug } = req.params;
+router.get('/:slug/summary', requireOwner, async (req, res) => {
 
   try {
-    const guestsRef = await guestsCollection(slug);
-    if (!guestsRef) {
-      return res.status(404).json({ error: 'Wedding not found.' });
-    }
+    const { guestsRef } = req;
 
     const snapshot = await guestsRef.get();
     const summary = {};

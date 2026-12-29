@@ -2,24 +2,15 @@
 import { Menu } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import RSVP from '@/components/website/RSVP';
-import { useAuth } from "@/context/AuthContext";
 import Home from './Home';
 import Contact from './Contact';
 import Events from './Events';
-import Admin from './Admin';
 
 export default function WeddingSiteTabs({ data }: { data: any }) {
     const [activeTab, setActiveTab] = useState("saveTheDate");
     const [menuOpen, setMenuOpen] = useState(false);
-    const [eventSummary, setEventSummary] = useState<any[]>([]);
-    const [eventList, setEventList] = useState<any[]>([]);
-    const { user } = useAuth();
 
     const slug: string = data?.websiteSlug || '';
-
-    useEffect(() => {
-        fetchRSVPData();
-    }, [slug]);
 
     useEffect(() => {
         const savedTab = localStorage.getItem("activeTab");
@@ -38,26 +29,8 @@ export default function WeddingSiteTabs({ data }: { data: any }) {
         data.enableItinerary && { id: 'events', label: 'Events' },
         data.contactInfo?.length > 0 && { id: 'contact', label: 'Contact' },
         data.enableRegistry && { id: 'registry', label: 'Registry' },
-        user && { id: 'admin', label: 'Admin' },
     ].filter(Boolean);
 
-    // Pulls per-event RSVP counts from the Firestore-backed RSVP API
-    // (app-generator's /api/rsvp/:slug/summary) instead of parsing a Google
-    // Sheet client-side.
-    const fetchRSVPData = async () => {
-        if (!slug) return;
-
-        try {
-            const res = await fetch(`/api/rsvp/summary?slug=${encodeURIComponent(slug)}`);
-            const data = await res.json();
-            const summaryArray = data.summary || [];
-
-            setEventList(summaryArray.map((s: any) => s.eventName));
-            setEventSummary(summaryArray);
-        } catch (err) {
-            console.error("Error fetching RSVP data:", err);
-        }
-    };
     return (
         <div className="w-full min-h-screen max-w-4xl mx-auto ">
             <div className="border-b mb-4">
@@ -132,15 +105,6 @@ export default function WeddingSiteTabs({ data }: { data: any }) {
                     </div>
                 )}
                 {activeTab === 'contact' && data.contactInfo?.length > 0 && <Contact form={data} />}
-                {activeTab === 'admin' && user && (
-                    <Admin
-                        slug={slug}
-                        weddingEvents={data.weddingEvents || []}
-                        eventSummary={eventSummary}
-                        refreshRSVP={fetchRSVPData}
-                        eventList={eventList}
-                    />
-                )}
             </div>
         </div>
     );

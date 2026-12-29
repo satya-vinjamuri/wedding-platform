@@ -6,9 +6,8 @@ import { Button } from "@/components/ui/button";
 import {
     Home, BookOpen, Users2, CalendarDays, Settings,
 } from "lucide-react";
-import {
-    collection, query, where, limit, doc, setDoc, getDocs, serverTimestamp,
-} from "firebase/firestore";
+import { doc, setDoc, serverTimestamp } from "firebase/firestore";
+import { isWeddingCodeTaken } from "@/lib/weddingCode";
 import { useAuth } from "@/context/AuthContext";
 import { db } from "@/lib/firebaseConfig";
 import {
@@ -55,12 +54,7 @@ export default function Preview({ form, goBack, navigateToSection, isPublished }
             generateSlug(form.brideName, form.groomName, form.weddingDate);
 
         try {
-            const taken = await getDocs(query(
-                collection(db, "weddingApps"),
-                where("websiteSlug", "==", slug),
-                limit(2)
-            ));
-            if (taken.docs.some((d) => d.id !== user.uid)) {
+            if (await isWeddingCodeTaken(slug, user.uid)) {
                 setErrorMessages([`The wedding code "${slug}" is already in use. Please choose another one on Getting Started.`]);
                 setShowErrorModal(true);
                 return null;

@@ -30,6 +30,7 @@ export const getSidebarItems = (form: FormState): SidebarItem[] => [
     { label: "Registry", key: "registry", condition: form.enableRegistry },
     { label: "Travel", key: "travel", condition: form.enableTravel },
     { label: "Settings", key: "settings", condition: form.enableSettings },
+    { label: "Guests & RSVPs", key: "guests" },
     { label: "App Themes", key: "themes" },
     { label: "Preview", key: "preview" },
 ].filter(item => item.condition !== false);

@@ -5,7 +5,7 @@
 // Google Sheet in WeddingSiteTabs.tsx.
 
 import { NextRequest, NextResponse } from 'next/server';
-import { APP_GENERATOR_BASE_URL } from '@/lib/appGeneratorApi';
+import { APP_GENERATOR_BASE_URL, ownerAuthHeaders } from '@/lib/appGeneratorApi';
 
 export async function GET(req: NextRequest) {
     const slug = req.nextUrl.searchParams.get('slug');
@@ -15,7 +15,9 @@ export async function GET(req: NextRequest) {
     }
 
     try {
-        const res = await fetch(`${APP_GENERATOR_BASE_URL}/api/rsvp/${encodeURIComponent(slug)}/summary`);
+        const res = await fetch(`${APP_GENERATOR_BASE_URL}/api/rsvp/${encodeURIComponent(slug)}/summary`, {
+            headers: ownerAuthHeaders(req),
+        });
         const data = await res.json();
         return NextResponse.json(data, { status: res.status });
     } catch (error) {

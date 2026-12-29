@@ -4,7 +4,7 @@
 // /api/rsvp/:slug/guests/:guestId (PATCH/DELETE).
 
 import { NextRequest, NextResponse } from 'next/server';
-import { APP_GENERATOR_BASE_URL } from '@/lib/appGeneratorApi';
+import { APP_GENERATOR_BASE_URL, ownerAuthHeaders } from '@/lib/appGeneratorApi';
 
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ guestId: string }> }) {
     const { guestId } = await params;
@@ -20,7 +20,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ gu
             `${APP_GENERATOR_BASE_URL}/api/rsvp/${encodeURIComponent(slug)}/guests/${encodeURIComponent(guestId)}`,
             {
                 method: 'PATCH',
-                headers: { 'Content-Type': 'application/json' },
+                headers: ownerAuthHeaders(req, { 'Content-Type': 'application/json' }),
                 body: JSON.stringify(updates),
             }
         );
@@ -42,7 +42,7 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ g
     try {
         const res = await fetch(
             `${APP_GENERATOR_BASE_URL}/api/rsvp/${encodeURIComponent(slug)}/guests/${encodeURIComponent(guestId)}`,
-            { method: 'DELETE' }
+            { method: 'DELETE', headers: ownerAuthHeaders(req) }
         );
 
         if (res.status === 204) {

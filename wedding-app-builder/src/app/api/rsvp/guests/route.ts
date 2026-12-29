@@ -4,7 +4,7 @@
 // where couples managed guests directly in a Google Sheet.
 
 import { NextRequest, NextResponse } from 'next/server';
-import { APP_GENERATOR_BASE_URL } from '@/lib/appGeneratorApi';
+import { APP_GENERATOR_BASE_URL, ownerAuthHeaders } from '@/lib/appGeneratorApi';
 
 export async function GET(req: NextRequest) {
     const slug = req.nextUrl.searchParams.get('slug');
@@ -14,7 +14,9 @@ export async function GET(req: NextRequest) {
     }
 
     try {
-        const res = await fetch(`${APP_GENERATOR_BASE_URL}/api/rsvp/${encodeURIComponent(slug)}/guests`);
+        const res = await fetch(`${APP_GENERATOR_BASE_URL}/api/rsvp/${encodeURIComponent(slug)}/guests`, {
+            headers: ownerAuthHeaders(req),
+        });
         const data = await res.json();
         return NextResponse.json(data, { status: res.status });
     } catch (error) {
@@ -33,7 +35,7 @@ export async function POST(req: NextRequest) {
     try {
         const res = await fetch(`${APP_GENERATOR_BASE_URL}/api/rsvp/${encodeURIComponent(slug)}/guests`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: ownerAuthHeaders(req, { 'Content-Type': 'application/json' }),
             body: JSON.stringify({ guests }),
         });
 

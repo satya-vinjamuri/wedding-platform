@@ -22,6 +22,8 @@ import Registry from "./Registry";
 import CalendarPage from "@/components/utilities/Calendar";
 import { requiredScreens, screenToggles, getSidebarItems } from "@/types/ScreenTypes";
 import { toast } from "react-toastify";
+import GuestsStep from "@/components/dashboard/GuestsStep";
+import { isWeddingCodeTaken } from "@/lib/weddingCode";
 
 
 export default function Home() {
@@ -31,6 +33,8 @@ export default function Home() {
     const [isMobile, setIsMobile] = useState(false);
     const [sidebarOpen, setSidebarOpen] = useState(false);
     const [showTooltip, setShowTooltip] = useState(false);
+    // The wedding code as last saved to Firestore (the guest list lives under it).
+    const [savedSlug, setSavedSlug] = useState("");
 
 
     const [form, setForm] = useState<FormState>(defaultFormState);
@@ -53,6 +57,7 @@ export default function Home() {
                 if (appSnap.exists()) {
                     const data = appSnap.data();
                     setForm(prev => ({ ...prev, ...data }));
+                    setSavedSlug(data.websiteSlug || "");
                 }
 
             } catch (err) {
@@ -82,13 +87,20 @@ export default function Home() {
     };
 
     const handleSave = async () => {
-        if (user) {
-            const success = await saveFormToFirestore(user, form);
-            if (success) {
-                toast.success("Form saved successfully!");
-            } else {
-                toast.error("Failed to save form. Please try again.");
-            }
+        if (!user) return;
+
+        const code = (form.websiteSlug || "").trim();
+        if (code && await isWeddingCodeTaken(code, user.uid)) {
+            toast.error(`The wedding code "${code}" is already in use. Please choose another one.`);
+            return;
+        }
+
+        const success = await saveFormToFirestore(user, { ...form, websiteSlug: code });
+        if (success) {
+            setSavedSlug(code);
+            toast.success("Form saved successfully!");
+        } else {
+            toast.error("Failed to save form. Please try again.");
         }
     };
 
@@ -318,6 +330,9 @@ export default function Home() {
 
                 {sidebarItems[step]?.key === "settings" && (
                     <Settings form={form} handleChange={handleChange} goNext={goNext} goBack={goBack} />
+                )}
+                {sidebarItems[step]?.key === "guests" && (
+                    <GuestsStep form={form} savedSlug={savedSlug} goNext={goNext} goBack={goBack} />
                 )}
                 {sidebarItems[step]?.key === "themes" && (
                     <Themes form={form} handleChange={handleChange} goNext={goNext} goBack={goBack} />

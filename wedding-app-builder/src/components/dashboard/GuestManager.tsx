@@ -2,9 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
-import TextBlast from '../utilities/TextBlast';
-import { useRouter } from "next/navigation";
-import { User } from 'lucide-react';
+import { authedFetch } from '@/lib/authedFetch';
 
 interface EventSummaryItem {
     eventName: string;
@@ -24,18 +22,14 @@ interface Guest {
     eventResponses: Record<string, string>;
 }
 
-interface AdminProps {
+interface GuestManagerProps {
     eventSummary: EventSummaryItem[];
     refreshRSVP: () => Promise<void>;
     slug: string;
     weddingEvents: { id: string; name: string }[];
-    eventList: any[];
 }
 
-export default function Admin({ eventSummary, slug, weddingEvents, refreshRSVP, eventList }: AdminProps) {
-    const router = useRouter();
-    const [message, setMessage] = useState('');
-    const [sending, setSending] = useState(false);
+export default function GuestManager({ eventSummary, slug, weddingEvents, refreshRSVP }: GuestManagerProps) {
 
     // Guest-add form — replaces the old workflow where couples edited a
     // Google Sheet directly.
@@ -73,7 +67,7 @@ export default function Admin({ eventSummary, slug, weddingEvents, refreshRSVP, 
         setGuestsLoading(true);
         setGuestsError('');
         try {
-            const res = await fetch(`/api/rsvp/guests?slug=${encodeURIComponent(slug)}`);
+            const res = await authedFetch(`/api/rsvp/guests?slug=${encodeURIComponent(slug)}`);
             const data = await res.json();
             setGuests(data.guests || []);
         } catch (err) {
@@ -86,22 +80,6 @@ export default function Admin({ eventSummary, slug, weddingEvents, refreshRSVP, 
         fetchGuests();
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [slug]);
-
-    const handleSendTextBlast = async () => {
-        setSending(true);
-        try {
-            const res = await fetch('/api/sendTextBlast', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ message }),
-            });
-            await res.json();
-            alert('Text blast sent!');
-        } catch (err) {
-            alert('Failed to send text blast.');
-        }
-        setSending(false);
-    };
 
     const toggleEvent = (eventName: string) => {
         setSelectedEvents((prev) =>
@@ -118,7 +96,7 @@ export default function Admin({ eventSummary, slug, weddingEvents, refreshRSVP, 
         setAddingGuest(true);
         setAddGuestMessage('');
         try {
-            const res = await fetch('/api/rsvp/guests', {
+            const res = await authedFetch('/api/rsvp/guests', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -168,7 +146,7 @@ export default function Admin({ eventSummary, slug, weddingEvents, refreshRSVP, 
         if (!editingId) return;
         setSavingEdit(true);
         try {
-            const res = await fetch(`/api/rsvp/guests/${editingId}`, {
+            const res = await authedFetch(`/api/rsvp/guests/${editingId}`, {
                 method: 'PATCH',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -191,7 +169,7 @@ export default function Admin({ eventSummary, slug, weddingEvents, refreshRSVP, 
     const handleDeleteGuest = async (guest: Guest) => {
         if (!confirm(`Remove ${guest.name} from the guest list?`)) return;
         try {
-            const res = await fetch(`/api/rsvp/guests/${guest.id}?slug=${encodeURIComponent(slug)}`, {
+            const res = await authedFetch(`/api/rsvp/guests/${guest.id}?slug=${encodeURIComponent(slug)}`, {
                 method: 'DELETE',
             });
             if (!res.ok && res.status !== 204) throw new Error('Failed to delete guest');
@@ -245,7 +223,7 @@ export default function Admin({ eventSummary, slug, weddingEvents, refreshRSVP, 
                 return;
             }
 
-            const res = await fetch('/api/rsvp/guests', {
+            const res = await authedFetch('/api/rsvp/guests', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ slug, guests: parsed }),
@@ -296,21 +274,12 @@ export default function Admin({ eventSummary, slug, weddingEvents, refreshRSVP, 
 
     return (
         <div className="max-w-4xl mx-auto p-4 sm:p-6 space-y-8 text-[#1A1A1A]">
-            <div className="flex items-center justify-between mb-6">
-                <h1 className="text-3xl font-extrabold text-[#D14D72]">Site Settings</h1>
-                <Button
-                    variant="outline"
-                    className="text-black border border-gray-500 hover:bg-gray-100 text-sm font-bold"
-                    onClick={() => {
-                        router.push("/designer-settings");
-                    }}
-                >
-                    <User size={16} className="mr-2" /> Account
-                </Button>
+            <div className="mb-6">
+                <h2 className="text-2xl font-semibold text-pink-400">Guests &amp; RSVPs</h2>
+                <p className="text-sm text-gray-700 mt-1">
+                    Guests find their invitation with their name and phone number, so both need to match what you enter here.
+                </p>
             </div>
-
-            {/* Text Blast */}
-            <TextBlast onSend={handleSendTextBlast} groups={eventList} />
 
             {/* Add Guest */}
             <div className="space-y-4 border border-black rounded-md p-4">
