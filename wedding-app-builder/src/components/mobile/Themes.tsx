@@ -1,251 +1,202 @@
+/* eslint-disable @next/next/no-img-element -- preview photo is a blob: or Firebase Storage URL */
 "use client";
 
-import React, { useState, useEffect } from "react";
-import classNames from "classnames";
+// Theme: palette and typeface for the site and the app, with a live preview.
+
+import React from "react";
+import { AlertTriangle, Check } from "lucide-react";
 import { FormState } from "@/types/FormState";
-import { Button } from "@/components/ui/button";
+import { usePhotoSrc } from "@/lib/usePhotoSrc";
+import { Card, PageHeader, StepNav } from "@/components/dashboard/ui";
+import { cn } from "@/lib/utils";
 
 type Props = {
     form: FormState;
     goNext: () => void;
     goBack: () => void;
-    handleChange: (field: keyof FormState, value: any) => void;
+    handleChange: (field: keyof FormState, value: unknown) => void;
 };
 
+type Font = FormState["selectedFont"];
 
-const fontOptions = ["Serif", "Sans", "Script"] as const;
-const colorOptions = ["#A17956", "#EECAC4", "#B0848B", "#826056", "#3C314D"];
-const fontColorOptions = [
-    "#D72638", "#F46036", "#FFD23F", "#1B998B",
-    "#2E294E", "#5F0F40", "#A4036F", "#048BA8",
-];
+export const THEME_FONTS: Record<Font, string> = {
+    Serif: "var(--font-playfair), Georgia, serif",
+    Sans: "var(--font-geist-sans), Helvetica, Arial, sans-serif",
+    Script: "'Dancing Script', 'Brush Script MT', 'Snell Roundhand', cursive",
+};
+const FONT_NAMES: Record<Font, string> = { Serif: "Classic", Sans: "Modern", Script: "Romantic" };
 
-const presetThemes = [
-    { name: "Warm Sunset", bg: "#A17956", font: "#FFD23F" },
+const BACKGROUNDS = ["#FAF6F0", "#EECAC4", "#B0848B", "#A17956", "#826056", "#3C314D"];
+const TEXT_COLORS = ["#5F0F40", "#2E294E", "#A4036F", "#D72638", "#048BA8", "#1B998B", "#FFD23F", "#FFFFFF"];
+
+const PRESETS = [
+    { name: "Ivory & Plum", bg: "#FAF6F0", font: "#5F0F40" },
     { name: "Blush & Plum", bg: "#EECAC4", font: "#5F0F40" },
+    { name: "Rose & Navy", bg: "#EECAC4", font: "#2E294E" },
     { name: "Midnight Gold", bg: "#3C314D", font: "#FFD23F" },
+    { name: "Warm Sunset", bg: "#A17956", font: "#FFD23F" },
+    { name: "Mocha & Ivory", bg: "#826056", font: "#FFFFFF" },
 ];
 
-function getLuminance(hex: string): number {
-    const rgb = hex.replace("#", "").match(/.{2}/g)!.map((c) => parseInt(c, 16) / 255);
-    const [r, g, b] = rgb.map((c) =>
-        c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)
-    );
+function luminance(hex: string): number {
+    const parts = hex.replace("#", "").match(/.{2}/g);
+    if (!parts || parts.length < 3) return 1;
+    const [r, g, b] = parts.slice(0, 3).map((c) => {
+        const v = parseInt(c, 16) / 255;
+        return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+    });
     return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
+const contrast = (a: string, b: string) => {
+    const [x, y] = [luminance(a), luminance(b)].sort((m, n) => n - m);
+    return (x + 0.05) / (y + 0.05);
+};
 
-function getContrast(hex1: string, hex2: string): number {
-    const lum1 = getLuminance(hex1);
-    const lum2 = getLuminance(hex2);
-    return (Math.max(lum1, lum2) + 0.05) / (Math.min(lum1, lum2) + 0.05);
+function Swatch({ color, selected, onClick, label }: { color: string; selected: boolean; onClick: () => void; label: string }) {
+    return (
+        <button
+            type="button"
+            aria-label={label}
+            aria-pressed={selected}
+            title={color}
+            onClick={onClick}
+            className={cn(
+                "relative h-9 w-9 rounded-full ring-1 ring-foreground/10 transition",
+                selected ? "ring-2 ring-foreground ring-offset-2 ring-offset-card" : "hover:scale-105"
+            )}
+            style={{ backgroundColor: color }}
+        >
+            {selected && <Check size={14} strokeWidth={3} className="absolute inset-0 m-auto" style={{ color: luminance(color) > 0.5 ? "#1f1a17" : "#fff" }} />}
+        </button>
+    );
 }
 
 const Themes: React.FC<Props> = ({ form, goNext, goBack, handleChange }) => {
-    const selectedFont = form.selectedFont || "Script";
-    const selectedColor = form.selectedColor || colorOptions[0];
-    const selectedFontColor = form.selectedFontColor || fontColorOptions[0];
+    const font: Font = form.selectedFont || "Serif";
+    const bg = form.selectedColor || PRESETS[0].bg;
+    const text = form.selectedFontColor || PRESETS[0].font;
+    const photo = usePhotoSrc(form.saveTheDateImage, form.saveTheDateImageUrl);
+    const readable = contrast(bg, text) >= 4.5;
 
-    const generateAIImage = async (prompt: string): Promise<string> => {
-        await new Promise((res) => setTimeout(res, 1000));
-        return "https://source.unsplash.com/800x600/?floral,wedding";
-    };
-
-    const contrast = getContrast(selectedColor, selectedFontColor);
+    const first = (n?: string) => n?.trim().split(/\s+/)[0] || "";
+    const names = [first(form.brideName), first(form.groomName)].filter(Boolean).join(" & ") || "Your names";
+    const date = form.weddingDate
+        ? new Date(`${form.weddingDate}T00:00:00`).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })
+        : "Your wedding date";
 
     return (
         <div>
-            <h2 className="text-2xl font-semibold text-pink-400">Customize my App!</h2>
-            <p className="mt-4 text-sm text-red-600 font-bold italic bg-petal px-4 py-2 rounded-md border max-w-xl">
-                Please remember this is just a preview and not what your app will actually look like!
-            </p>
+            <PageHeader eyebrow="Look & publish" title="Theme" description="Choose the colours and lettering for your site and the app." />
 
-            <h3 className="text-2xl font-semibold text-pink-500 pt-6" style={{ fontSize: 14 }}>
-                Pick and choose your color scheme and aesthetics!
-            </h3>
+            <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_300px]">
+                <div className="space-y-6">
+                    <Card title="Palettes" description="A starting point. Fine-tune it below.">
+                        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                            {PRESETS.map((p) => {
+                                const active = p.bg === bg && p.font === text;
+                                return (
+                                    <button
+                                        key={p.name}
+                                        type="button"
+                                        aria-pressed={active}
+                                        onClick={() => {
+                                            handleChange("selectedColor", p.bg);
+                                            handleChange("selectedFontColor", p.font);
+                                        }}
+                                        className={cn(
+                                            "overflow-hidden rounded-xl border text-left transition",
+                                            active ? "border-foreground ring-1 ring-foreground" : "hover:border-foreground/30"
+                                        )}
+                                    >
+                                        <div className="flex h-20 items-center justify-center text-xl" style={{ backgroundColor: p.bg, color: p.font, fontFamily: THEME_FONTS[font] }}>
+                                            {first(form.brideName) && first(form.groomName) ? `${first(form.brideName)[0]} & ${first(form.groomName)[0]}` : "A & B"}
+                                        </div>
+                                        <div className="flex items-center justify-between bg-card px-3 py-2 text-sm">
+                                            <span className="font-medium">{p.name}</span>
+                                            {active && <Check size={14} className="text-brand" />}
+                                        </div>
+                                    </button>
+                                );
+                            })}
+                        </div>
+                    </Card>
 
-            <div className="flex flex-col lg:flex-row py-2 gap-4">
-                {/* Left Column */}
-                <div className="flex-1 max-w-2xl bg-petal p-6 rounded-xl space-y-6">
-                    {/* Background Image Selection */}
-                    {/* <div>
-                        <p className="mb-2 text-black font-medium text-lg">App Background</p>
-                        <div className="flex flex-col gap-4">
-                            <div>
-                                <label className="block mb-1 text-black font-medium">Upload Image</label>
-                                <input
-                                    type="file"
-                                    accept="image/*"
-                                    onChange={(e) => {
-                                        const file = e.target.files?.[0];
-                                        // handleChange("backgroundImage", file as unknown as string | boolean);
-                                    }}
-                                    className="text-black bg-white border font-seif rounded-md p-2"
-                                />
-                            </div>
-
-                            <div>
-                                <label className="block mb-1 text-black font-medium">Or use AI to generate</label>
-                                <Button
-                                    onClick={async () => {
-                                        const prompt = "Floral wedding background in soft pastels";
-                                        const generatedImageUrl = await generateAIImage(prompt);
-                                        // handleChange("backgroundImage", generatedImageUrl);
-                                    }}
-                                    className="bg-white text-black px-4 py-2 rounded-md hover:brightness-110"
+                    <Card title="Lettering">
+                        <div className="grid grid-cols-3 gap-3">
+                            {(Object.keys(THEME_FONTS) as Font[]).map((f) => (
+                                <button
+                                    key={f}
+                                    type="button"
+                                    aria-pressed={font === f}
+                                    onClick={() => handleChange("selectedFont", f)}
+                                    className={cn(
+                                        "rounded-xl border px-3 py-4 text-center transition",
+                                        font === f ? "border-foreground bg-muted/60 ring-1 ring-foreground" : "hover:border-foreground/30"
+                                    )}
                                 >
-                                    Generate AI Background
-                                </Button>
-                            </div>
+                                    <span className="block truncate text-2xl leading-tight" style={{ fontFamily: THEME_FONTS[f] }}>
+                                        {first(form.brideName) || "Priya"}
+                                    </span>
+                                    <span className="mt-1 block text-xs text-muted-foreground">{FONT_NAMES[f]}</span>
+                                </button>
+                            ))}
+                        </div>
+                    </Card>
 
-                            {form.backgroundImage && (
-                                <div className="mt-4">
-                                    <p className="text-black font-medium">Selected Background:</p>
-                                    <img
-                                        src={
-                                            typeof form.backgroundImage === "string"
-                                                ? form.backgroundImage
-                                                : URL.createObjectURL(form.backgroundImage)
-                                        }
-                                        alt="Selected Background"
-                                        className="w-full h-auto max-h-64 mt-2 rounded-md"
-                                    />
+                    <Card title="Colours">
+                        <div className="space-y-5">
+                            <div>
+                                <p className="mb-2.5 text-sm font-medium">Background</p>
+                                <div className="flex flex-wrap gap-3">
+                                    {BACKGROUNDS.map((c) => (
+                                        <Swatch key={c} color={c} label={`Background ${c}`} selected={c === bg} onClick={() => handleChange("selectedColor", c)} />
+                                    ))}
                                 </div>
+                            </div>
+                            <div>
+                                <p className="mb-2.5 text-sm font-medium">Text</p>
+                                <div className="flex flex-wrap gap-3">
+                                    {TEXT_COLORS.map((c) => (
+                                        <Swatch key={c} color={c} label={`Text ${c}`} selected={c === text} onClick={() => handleChange("selectedFontColor", c)} />
+                                    ))}
+                                </div>
+                            </div>
+                            {!readable && (
+                                <p role="status" className="flex items-start gap-2 rounded-lg bg-[#fff6e5] px-3 py-2.5 text-sm text-[#8a5a00]">
+                                    <AlertTriangle size={15} className="mt-0.5 shrink-0" />
+                                    This text colour may be hard to read on this background. Try a darker or lighter one.
+                                </p>
                             )}
                         </div>
-                    </div> */}
-                    {/* Font Selector */}
-                    <div>
-                        <p className="mb-2 font-medium text-black text-lg">Font Style & Color</p>
-                        <div className="flex gap-4 flex-wrap">
-                            {fontOptions.map((font) => (
-                                <Button
-                                    key={font}
-                                    className={classNames(
-                                        "px-4 py-2 rounded-md border font-medium transition",
-                                        selectedFont === font
-                                            ? "border-mauve bg-white text-cocoa"
-                                            : "border-gray-300 hover:border-mauve"
-                                    )}
-                                    onClick={() => handleChange("selectedFont", font)}
-                                >
-                                    <span className={font === "Script" ? "italic" : ""}>{font}</span>
-                                </Button>
-                            ))}
-                        </div>
-                        <div className="flex gap-4 flex-wrap pt-4">
-                            {fontColorOptions.map((color) => (
-                                <Button
-                                    key={color}
-                                    className={classNames(
-                                        "w-8 h-8 rounded-full border-2 transition-all",
-                                        form.selectedFontColor === color
-                                            ? "border-white shadow-lg"
-                                            : "border-gray-300 hover:border-mauve"
-                                    )}
-                                    style={{ backgroundColor: color }}
-                                    onClick={() => handleChange("selectedFontColor", color)}
-                                />
-                            ))}
-                        </div>
-                    </div>
-
-                    {/* Background Color Picker */}
-                    <div>
-                        <p className="mb-2 font-medium text-black text-lg">Background Color</p>
-                        <div className="flex gap-4">
-                            {colorOptions.map((color) => (
-                                <Button
-                                    key={color}
-                                    className={classNames(
-                                        "w-8 h-8 rounded-full border-2 transition-all",
-                                        selectedColor === color
-                                            ? "border-white shadow-lg"
-                                            : "border-gray-300 hover:border-mauve"
-                                    )}
-                                    style={{ backgroundColor: color }}
-                                    onClick={() => handleChange("selectedColor", color)}
-                                />
-                            ))}
-                        </div>
-                    </div>
-                    {/* Preset Themes */}
-                    <div>
-                        <p className="mb-2 font-medium text-black text-lg">Choose a preset theme</p>
-                        <div className="flex flex-wrap gap-4">
-                            {presetThemes.map(({ name, bg, font }) => (
-                                <Button
-                                    key={name}
-                                    className="p-2 border rounded-md hover:brightness-110 transition-all"
-                                    style={{ backgroundColor: bg, color: font }}
-                                    onClick={() => {
-                                        handleChange("selectedColor", bg);
-                                        handleChange("selectedFontColor", font);
-                                    }}
-                                >
-                                    {name}
-                                </Button>
-                            ))}
-                        </div>
-                        <div className="flex justify-start gap-4 pt-20">
-                            <Button
-                                onClick={goBack}
-                                className="border border-mauve text-cocoa font-bold px-4 py-2 rounded-md hover:text-black transition"
-                            >
-                                Back
-                            </Button>
-                            <Button
-                                onClick={goNext}
-                                className="bg-pink-400 text-white font-bold px-4 py-2 rounded-md hover:brightness-110 transition"
-                            >
-                                Next
-                            </Button>
-                        </div>
-                    </div>
+                    </Card>
                 </div>
 
-                {/* Right Column – Preview */}
-                <div className="flex flex-col items-center justify-start">
-                    {/* Contrast Warning */}
-                    {contrast < 4.5 && (
-                        <div className="text-red-500 font-bold text-sm text-center pt-4 max-w-xs">
-                            ⚠️ This font color may be hard to read on the selected background.
-                        </div>
-                    )}
-                    <div
-                        className="relative shadow-2xl rounded-[40px] w-[300px] h-[600px] overflow-hidden border-[6px] border-gray-200 text-black"
-                        style={{ backgroundColor: selectedColor, color: selectedFontColor }}
-                    >
-                        <div className="p-6 pt-8 overflow-y-auto pb-20 h-full">
-                            <div className="flex flex-col items-center text-center">
-                                <p
-                                    className={classNames(
-                                        selectedFont === "Script"
-                                            ? "italic font-medium"
-                                            : selectedFont === "Sans"
-                                                ? "font-sans"
-                                                : "font-medium",
-                                        "text-2xl py-20"
-                                    )}
-                                >
-                                    {form.brideName} & {form.groomName}
+                {/* Live preview */}
+                <div className="xl:sticky xl:top-24 xl:self-start">
+                    <p className="mb-3 text-center text-xs font-semibold uppercase tracking-wider text-muted-foreground">Live preview</p>
+                    <div className="mx-auto w-[260px] rounded-[2.5rem] bg-foreground p-2.5 shadow-2xl">
+                        <div
+                            className="flex h-[500px] flex-col items-center overflow-hidden rounded-[2rem] px-6 pt-12 text-center"
+                            style={{ backgroundColor: bg, color: text, fontFamily: THEME_FONTS[font] }}
+                        >
+                            <p className="text-[10px] uppercase tracking-[0.3em] opacity-80" style={{ fontFamily: THEME_FONTS.Sans }}>
+                                Save the date
+                            </p>
+                            <p className="mt-4 text-3xl leading-tight">{names}</p>
+                            <p className="mt-3 text-sm opacity-90" style={{ fontFamily: THEME_FONTS.Sans }}>
+                                {date}
+                            </p>
+                            {form.weddingLocation && (
+                                <p className="text-sm opacity-80" style={{ fontFamily: THEME_FONTS.Sans }}>
+                                    {form.weddingLocation}
                                 </p>
-                                <p className="text-xl ">
-                                    Our special date: <br />
-                                    {new Date(`${form.weddingDate}T00:00:00`).toLocaleDateString("en-US", {
-                                        weekday: "long",
-                                        year: "numeric",
-                                        month: "long",
-                                        day: "numeric",
-                                    })}
-                                </p>
-                                <p className="text-xl">Location: {form.weddingLocation}</p>
-                                {form.saveTheDateImage && (
-                                    <div className="flex justify-center">
-                                        <img
-                                            src={URL.createObjectURL(form.saveTheDateImage)}
-                                            alt="Save the Date Preview"
-                                            className="w-32 h-32 object-cover rounded"
-                                        />
+                            )}
+                            <div className="mt-6 aspect-[4/5] w-full overflow-hidden rounded-2xl" style={{ backgroundColor: `${text}1f` }}>
+                                {photo ? (
+                                    <img src={photo} alt="" className="h-full w-full object-cover" />
+                                ) : (
+                                    <div className="flex h-full items-center justify-center text-xs opacity-60" style={{ fontFamily: THEME_FONTS.Sans }}>
+                                        Your welcome photo
                                     </div>
                                 )}
                             </div>
@@ -253,6 +204,8 @@ const Themes: React.FC<Props> = ({ form, goNext, goBack, handleChange }) => {
                     </div>
                 </div>
             </div>
+
+            <StepNav onBack={goBack} onNext={goNext} />
         </div>
     );
 };
