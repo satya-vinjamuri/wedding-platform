@@ -1,0 +1,73 @@
+rules_version = '2';
+
+// Firestore security rules for WedDesigner.
+// Deploy with: firebase deploy --only firestore:rules
+//
+// The backend (backend/) uses the Admin SDK and is not affected by these
+// rules. They govern the website and the mobile app, which talk to
+// Firestore directly.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return signedIn() && request.auth.uid == uid;
+    }
+
+    // The WedDesigner team. Sign in to the website with this account before
+    // opening /admin. Add more addresses here as needed.
+    function isAdmin() {
+      return signedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.token.email in ['lts-admin@lambdatechservices.com'];
+    }
+
+    // A couple's wedding, keyed by their user id.
+    //
+    // Readable by anyone: the mobile app looks weddings up by wedding code
+    // before a guest signs in, and the dashboard checks that a code isn't
+    // taken. NOTE: this exposes every field, including guest and admin
+    // passwords. Move those to a private subcollection, or serve weddings
+    // only through the backend, and then tighten this to owners.
+    match /weddingApps/{uid} {
+      allow read: if true;
+      allow create, update, delete: if isOwner(uid) || isAdmin();
+
+      // Guest list: names and phone numbers. Only the couple (the backend
+      // reads and writes it for RSVPs with the Admin SDK).
+      match /guests/{guestId} {
+        allow read, write: if isOwner(uid) || isAdmin();
+      }
+    }
+
+    // Account profiles.
+    match /users/{uid} {
+      allow read, write: if isOwner(uid) || isAdmin();
+    }
+
+    // Contact form (signed out is fine) and Help requests: anyone can send
+    // one, only the team can read or update them.
+    match /contactRequests/{id} {
+      allow create: if request.resource.data.keys().size() < 30;
+      allow read, update, delete: if isAdmin();
+    }
+    match /helpRequest/{id} {
+      allow create: if request.resource.data.keys().size() < 30;
+      allow read, update, delete: if isAdmin();
+    }
+
+    // Left over from the per-couple app builder; admin only.
+    match /workRequests/{id} {
+      allow read, write: if isAdmin();
+    }
+
+    // Everything else is closed.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
