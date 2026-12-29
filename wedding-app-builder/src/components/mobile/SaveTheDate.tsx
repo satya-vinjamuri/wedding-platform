@@ -1,185 +1,71 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Button } from "@/components/ui/button";
+// "Home page & story": the welcome photo, the countdown and, when switched on,
+// the couple's story told in short chapters.
+
+import React from "react";
+import { Timer } from "lucide-react";
 import { FormState } from "@/types/FormState";
+import { Card, PageHeader, PhotoPicker, StepNav, ToggleRow } from "@/components/dashboard/ui";
 import OurStory from "./OurStory";
-import Gallery from "@/components/mobile/Gallery";
 
 interface SaveTheDateProps {
     goNext: () => void;
     goBack: () => void;
     form: FormState;
-    setForm: React.Dispatch<React.SetStateAction<any>>;
-    handleChange: (field: keyof FormState, value: any) => void;
+    setForm: React.Dispatch<React.SetStateAction<FormState>>;
+    handleChange?: (field: keyof FormState, value: unknown) => void;
 }
 
-const CustomSwitch = ({
-    checked,
-    onToggle,
-    disabled = false,
-}: {
-    checked: boolean;
-    onToggle: () => void;
-    disabled: boolean;
-}) => (
-    <button
-        type="button"
-        onClick={onToggle}
-        disabled={disabled}
-        className={`relative inline-flex h-[20px] w-[40px] shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-pink-500 ${checked ? "bg-pink-500" : "bg-gray-300"
-            } ${disabled ? "opacity-50 cursor-not-allowed" : ""}`
-        }
-    >
-        <span
-            className={`inline-block h-[16px] w-[16px] transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${checked ? "translate-x-5" : "translate-x-0"
-                }`}
-        />
-    </button>
-);
-
-const SaveTheDate: React.FC<SaveTheDateProps> = ({
-    goNext,
-    goBack,
-    form,
-    setForm,
-    handleChange,
-}) => {
-    const [isMobile, setIsMobile] = useState(false);
-    const [showTooltip, setShowTooltip] = useState(false);
-    useEffect(() => {
-        if (!showTooltip) return;
-        const timer = setTimeout(() => setShowTooltip(false), 2500);
-        return () => clearTimeout(timer);
-    }, [showTooltip]);
-    const handleToggle = (field: keyof SaveTheDateProps["form"]) => {
-        setForm((prev: { [x: string]: any }) => ({
-            ...prev,
-            [field]: !prev[field],
-        }));
-    };
-    useEffect(() => {
-        const handleResize = () => setIsMobile(window.innerWidth < 640); // sm breakpoint
-        handleResize();
-        window.addEventListener("resize", handleResize);
-        return () => window.removeEventListener("resize", handleResize);
-    }, []);
-    const handleImageChange = (file: File | null) => {
-        setForm((prev: any) => ({ ...prev, saveTheDateImage: file }));
-    };
-
-    const screenToggles: { label: string; field: keyof typeof form; tooltip: string; }[] = [
-        { label: "Enable Countdown", field: "enableCountdown", tooltip: "This will enable a countdown widget to appear on home screen of app  " },
-    ];
-
+const SaveTheDate: React.FC<SaveTheDateProps> = ({ goNext, goBack, form, setForm }) => {
     return (
-        <div className="max-w-6xl space-y-8 text-[#E4D7DE]">
-            <h2 className="text-2xl font-semibold text-pink-400">Home Page</h2>
+        <div>
+            <PageHeader
+                eyebrow="Your wedding"
+                title="Home page & story"
+                description="The first thing guests see when they open your site or the app."
+            />
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-12">
-                {/* Left Column */}
-                <div className="space-y-8">
-                    {/* Save the Date Upload */}
-                    <div>
-                        <h2 className="text-2xl font-semibold text-black">Save the Date</h2>
-                        <Label className="text-black pb-6 pt-6 font-bold text-lg">Upload an Image</Label>
-                        <Input
-                            type="file"
-                            accept="image/*"
-                            onChange={(e) => handleImageChange(e.target.files?.[0] || null)}
-                            className="bg-beige text-black border border-pink-300 w-full"
+            <div className="space-y-6">
+                <Card title="Welcome photo" description="A photo of the two of you. Landscape photos work best.">
+                    <div className="grid gap-6 sm:grid-cols-[minmax(0,1.2fr)_1fr] sm:items-start">
+                        <PhotoPicker
+                            file={form.saveTheDateImage}
+                            savedUrl={form.saveTheDateImageUrl}
+                            onPick={(file) => setForm((prev) => ({ ...prev, saveTheDateImage: file }))}
+                            onRemove={() => setForm((prev) => ({ ...prev, saveTheDateImage: null, saveTheDateImageUrl: "" }))}
+                            aspect="aspect-[3/2]"
+                            label="Add your welcome photo"
+                            hint="JPG or PNG"
                         />
-                        {(form.saveTheDateImage || form.saveTheDateImageUrl) && (
-                            <div className="mt-4">
-                                <p className="text-black font-medium">Current Image:</p>
-                                <img
-                                    src={
-                                        form.saveTheDateImage
-                                            ? URL.createObjectURL(form.saveTheDateImage)
-                                            : form.saveTheDateImageUrl
-                                    }
-                                    alt="Save the Date"
-                                    className="w-48 h-auto rounded border mt-2"
-                                />
-                            </div>
-                        )}
-
-                        {/* {form.saveTheDateImage && (
-                            <div className="mt-4">
-                                <p className="text-black font-medium">Current Image:</p>
-                                <img
-                                    src={URL.createObjectURL(form.saveTheDateImage)}
-                                    alt="Selected"
-                                    className="w-48 h-auto rounded border mt-2"
-                                />
-                            </div>
-                        )} */}
-                    </div>
-
-                    {/* Enable Countdown Button */}
-                    <div>
-                        <Label className="text-black font-semibold text-lg">Optional Home Screen Feature</Label>
-                        <div className="flex flex-wrap gap-4 pt-6">
-                            {screenToggles.map(({ label, field, tooltip }) => (
-                                <div key={field} className="relative group">
-                                    <Button
-                                        className={`px-4 py-2 rounded-full border text-sm font-bold transition ${form[field]
-                                            ? "bg-pink-400 text-white border-white"
-                                            : "bg-transparent text-black border-[#6B5A7A] hover:border-white"
-                                            }`}
-                                        onClick={() => handleToggle(field)}
-                                    >
-                                        {label}
-                                    </Button>
-                                    <div className="absolute z-10 hidden group-hover:block w-32 p-2 bg-gray-500 text-white text-xs rounded shadow-lg top-full left-1/2 -translate-x-1/2 mt-1 text-center">
-                                        {tooltip}
-                                    </div>
-                                </div>
-                            ))}
+                        <div className="rounded-xl bg-muted/60 p-4 text-sm text-muted-foreground">
+                            <p className="font-medium text-foreground">Tips for a great cover</p>
+                            <ul className="mt-2 list-disc space-y-1 pl-4">
+                                <li>Pick a photo with your faces near the middle.</li>
+                                <li>Engagement or save-the-date photos work well.</li>
+                                <li>You can swap it any time, even after publishing.</li>
+                            </ul>
                         </div>
                     </div>
-                </div>
+                </Card>
 
-                {/* Right Column */}
-                <div className="space-y-8 py-8">
-                    {/* RSVP guest management now lives in the Admin tab after the
-                        site is published — no Google Sheet setup needed here. */}
-                    {form.enableRSVP && (
-                        <div>
-                            <Label className="text-black font-bold text-lg pb-6 pt-6 flex items-center gap-2">
-                                RSVP
-                            </Label>
-                            <p className="text-sm text-gray-700">
-                                You'll add and manage your guest list from the Admin tab on your wedding site once it's published — no spreadsheet needed.
-                            </p>
-                        </div>
-                    )}
-
-                    {/* Gallery Google Drive */}
-                    {/* {form.enableGallery && (
-                        <Gallery form={form} setForm={setForm} />
-                    )} */}
-                </div>
-            </div>
-
-            {/* Our Story below both columns */}
-            {
-                form.enableStory && (
-                    <div>
-                        <OurStory form={form} setForm={setForm} />
+                <Card title="On the home page">
+                    <div className="divide-y">
+                        <ToggleRow
+                            icon={<Timer size={18} />}
+                            title="Countdown"
+                            description="Show how many days are left until the wedding."
+                            checked={!!form.enableCountdown}
+                            onCheckedChange={(v) => setForm((prev) => ({ ...prev, enableCountdown: v }))}
+                        />
                     </div>
-                )
-            }
+                </Card>
 
-            {/* Navigation Buttons */}
-            <div className="flex justify-start gap-4 pt-6 pb-4">
-                <Button variant="outline" onClick={goBack} className="text-black font-bold">Back</Button>
-                <Button className="bg-pink-400 text-white font-bold" onClick={goNext}>Next</Button>
+                <OurStory form={form} setForm={setForm} />
             </div>
-        </div >
 
+            <StepNav onBack={goBack} onNext={goNext} />
+        </div>
     );
 };
 

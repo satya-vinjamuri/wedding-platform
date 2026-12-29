@@ -1,10 +1,13 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
-import { Textarea } from "@/components/ui/textarea";
-import { Button } from "@/components/ui/button";
+// Venues and hotel blocks for out-of-town guests. Stored as plain text entries
+// (venueDetails / hotelDetails) that the site and the app show as written.
+
+import React from "react";
+import { BedDouble, Landmark, Plus, Trash2 } from "lucide-react";
 import { FormState } from "@/types/FormState";
-import { X } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Card, EmptyState, IconButton, PageHeader, StepNav, TextArea } from "@/components/dashboard/ui";
 
 interface TravelProps {
     form: FormState;
@@ -13,106 +16,94 @@ interface TravelProps {
     goBack: () => void;
 }
 
+type ListField = "venueDetails" | "hotelDetails";
+
+const LISTS: { field: ListField; title: string; description: string; noun: string; icon: React.ReactNode; placeholder: string }[] = [
+    {
+        field: "venueDetails",
+        title: "Venues",
+        description: "Where things happen, with addresses and parking or shuttle notes.",
+        noun: "venue",
+        icon: <Landmark size={20} />,
+        placeholder: "Meadowood Napa Valley\n900 Meadowood Ln, St Helena, CA\nFree valet parking at the main lodge.",
+    },
+    {
+        field: "hotelDetails",
+        title: "Hotels & room blocks",
+        description: "Where guests can stay, with booking links, block codes and deadlines.",
+        noun: "hotel",
+        icon: <BedDouble size={20} />,
+        placeholder: "Silverado Resort\nUse code SHARMAPATEL for our rate, book by May 1.\nhttps://…",
+    },
+];
+
 const Travel: React.FC<TravelProps> = ({ form, setForm, goNext, goBack }) => {
-    const [hotels, setHotels] = useState<string[]>(form.hotelDetails || [""]);
-    const [venues, setVenues] = useState<string[]>(form.venueDetails || [""]);
-
-    useEffect(() => {
-        setForm((prev) => ({
-            ...prev,
-            hotelDetails: hotels,
-            venueDetails: venues,
-        }));
-    }, [hotels, venues, setForm]);
-
-    const handleAddHotel = () => setHotels([...hotels, ""]);
-    const handleAddVenue = () => setVenues([...venues, ""]);
-
-    const handleHotelChange = (index: number, value: string) => {
-        const updated = [...hotels];
-        updated[index] = value;
-        setHotels(updated);
-    };
-
-    const handleVenueChange = (index: number, value: string) => {
-        const updated = [...venues];
-        updated[index] = value;
-        setVenues(updated);
-    };
-
-    const handleRemoveHotel = (index: number) => {
-        const updated = [...hotels];
-        updated.splice(index, 1);
-        setHotels(updated);
-    };
-
-    const handleRemoveVenue = (index: number) => {
-        const updated = [...venues];
-        updated.splice(index, 1);
-        setVenues(updated);
-    };
+    const update = (field: ListField, next: string[]) => setForm((prev) => ({ ...prev, [field]: next }));
 
     return (
-        <div className="max-w-2xl space-y-8 text-cocoa">
-            <h2 className="text-2xl font-semibold text-pink-400">Travel & Accommodations</h2>
+        <div>
+            <PageHeader
+                eyebrow="Your wedding"
+                title="Travel & stay"
+                description="Everything out-of-town guests need to get there and find a place to sleep."
+            />
 
-            <div className="space-y-4">
-                <h3 className="text-lg text-mauve font-bold">Venue Details</h3>
-                {venues.map((venue, idx) => (
-                    <div key={idx} className="relative">
-                        <Textarea
-                            value={venue}
-                            onChange={(e) => handleVenueChange(idx, e.target.value)}
-                            placeholder={`Venue ${idx + 1}`}
-                            className="w-full bg-petal text-cocoa border border-pink-300 pr-10"
-                        />
-                        <button
-                            onClick={() => handleRemoveVenue(idx)}
-                            className="absolute top-2 right-2 text-red-500 hover:text-red-700"
-                            aria-label="Remove venue"
+            <div className="space-y-6">
+                {LISTS.map(({ field, title, description, noun, icon, placeholder }) => {
+                    const entries = form[field] || [];
+                    const add = () => update(field, [...entries, ""]);
+                    return (
+                        <Card
+                            key={field}
+                            title={title}
+                            description={description}
+                            actions={
+                                entries.length > 0 && (
+                                    <Button variant="ghost" size="sm" onClick={add}>
+                                        <Plus /> Add {noun}
+                                    </Button>
+                                )
+                            }
                         >
-                            <X size={16} />
-                        </button>
-                    </div>
-                ))}
-                <Button onClick={handleAddVenue} className="bg-pink-400 text-white font-bold">
-                    + Add Venue
-                </Button>
+                            {entries.length === 0 ? (
+                                <EmptyState
+                                    icon={icon}
+                                    title={`No ${noun}s yet`}
+                                    action={
+                                        <Button variant="outline" onClick={add}>
+                                            <Plus /> Add a {noun}
+                                        </Button>
+                                    }
+                                />
+                            ) : (
+                                <div className="space-y-3">
+                                    {entries.map((entry, idx) => (
+                                        <div key={idx} className="flex gap-2">
+                                            <TextArea
+                                                aria-label={`${noun} ${idx + 1}`}
+                                                rows={3}
+                                                value={entry}
+                                                placeholder={placeholder}
+                                                onChange={(e) => update(field, entries.map((v, i) => (i === idx ? e.target.value : v)))}
+                                            />
+                                            <IconButton
+                                                label={`Remove ${noun} ${idx + 1}`}
+                                                tone="danger"
+                                                onClick={() => update(field, entries.filter((_, i) => i !== idx))}
+                                            >
+                                                <Trash2 size={15} />
+                                            </IconButton>
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
+                        </Card>
+                    );
+                })}
             </div>
 
-            <div className="space-y-4">
-                <h3 className="text-lg text-mauve font-bold">Hotel Block Info</h3>
-                {hotels.map((hotel, idx) => (
-                    <div key={idx} className="relative">
-                        <Textarea
-                            value={hotel}
-                            onChange={(e) => handleHotelChange(idx, e.target.value)}
-                            placeholder={`Hotel ${idx + 1}`}
-                            className="w-full bg-petal text-cocoa border border-pink-300 pr-10"
-                        />
-                        <button
-                            onClick={() => handleRemoveHotel(idx)}
-                            className="absolute top-2 right-2 text-red-500 hover:text-red-700"
-                            aria-label="Remove hotel"
-                        >
-                            <X size={16} />
-                        </button>
-                    </div>
-                ))}
-                <Button onClick={handleAddHotel} className="bg-pink-400 text-white font-bold">
-                    + Add Hotel
-                </Button>
-            </div >
-
-            <div className="flex justify-start gap-4 pt-12">
-                <Button variant="outline" onClick={goBack} className="font-bold">
-                    Back
-                </Button>
-                <Button className="bg-pink-400 text-white font-bold" onClick={goNext}>
-                    Next
-                </Button>
-            </div>
-        </div >
+            <StepNav onBack={goBack} onNext={goNext} />
+        </div>
     );
 };
 

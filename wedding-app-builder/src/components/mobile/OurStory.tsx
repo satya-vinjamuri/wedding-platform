@@ -1,153 +1,128 @@
 "use client";
 
-import React, { useEffect } from "react";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
-import { Button } from "@/components/ui/button";
+// The couple's story as short chapters, each with an optional photo.
+
+import React from "react";
+import { ArrowDown, ArrowUp, BookHeart, Plus, Trash2 } from "lucide-react";
 import { FormState, StorySection } from "@/types/FormState";
-import { X } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Card, EmptyState, Field, IconButton, PhotoPicker, TextArea, TextInput, Toggle } from "@/components/dashboard/ui";
 
 interface OurStoryProps {
     form: FormState;
     setForm: React.Dispatch<React.SetStateAction<FormState>>;
 }
 
-const storyTitleOptions = [
-    "Our Story",
-    "How It All Began",
-    "The Journey So Far",
-    "Our Timeline",
-    "The Story of Us",
-    "From Then to Now",
-    "About Us",
-    "Together Through Time",
-    "Our Path",
-    "Shared Moments",
-];
+const TITLE_IDEAS = ["How we met", "The first date", "The proposal", "Our journey", "Where we are now"];
 
 const OurStory: React.FC<OurStoryProps> = ({ form, setForm }) => {
+    const sections = form.storySections || [];
 
-    const handleAddSection = () => {
-        setForm((prev) => ({
-            ...prev,
-            storySections: [
-                ...(prev.storySections || []),
-                {
-                    title: "Our Story",
-                    paragraph: "",
-                    image: null,
-                    imageUrl: "",
-                },
-            ],
-        }));
+    const update = (next: StorySection[]) => setForm((prev) => ({ ...prev, storySections: next }));
+    const patch = (index: number, changes: Partial<StorySection>) =>
+        update(sections.map((s, i) => (i === index ? { ...s, ...changes } : s)));
+    const move = (index: number, by: number) => {
+        const next = [...sections];
+        const [item] = next.splice(index, 1);
+        next.splice(index + by, 0, item);
+        update(next);
     };
-
-    const handleRemoveSection = (index: number) => {
-        const updated = [...(form.storySections || [])];
-        updated.splice(index, 1);
-        setForm((prev) => ({
-            ...prev,
-            storySections: updated,
-        }));
-    };
-
-    const handleSectionChange = (
-        index: number,
-        field: "title" | "paragraph",
-        value: string
-    ) => {
-        const updated = [...(form.storySections || [])];
-        updated[index][field] = value;
-        setForm((prev) => ({ ...prev, storySections: updated }));
-    };
-
-    const handleImageChange = (index: number, file: File | null) => {
-        const updated = [...(form.storySections || [])];
-        updated[index].image = file;
-        setForm((prev) => ({ ...prev, storySections: updated }));
+    const add = () => {
+        const title = TITLE_IDEAS.find((t) => !sections.some((s) => s.title === t)) || "";
+        update([...sections, { title, paragraph: "", image: null, imageUrl: "" }]);
     };
 
     return (
-        <div className="max-w-6xl space-y-8 text-[#E4D7DE]">
-            <h2 className="text-2xl font-semibold text-black">Our Story</h2>
-
-            <Button
-                onClick={handleAddSection}
-                className="bg-pink-400 text-white font-bold"
-            >
-                + Add Story Section
-            </Button>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                {(form.storySections || []).map((section, idx) => (
-                    <div
-                        key={idx}
-                        className="p-4 border border-pink-200 rounded-lg relative bg-white text-black space-y-3"
-                    >
-                        <Button
-                            onClick={() => handleRemoveSection(idx)}
-                            className="absolute top-1 right-1 text-red-500 hover:text-red-700 bg-white rounded-full"
-                            style={{ padding: "2px", zIndex: 10 }}
-                        >
-                            <X size={16} />
+        <Card
+            title="Our story"
+            description="Tell guests how you got here, in a few short chapters."
+            actions={
+                <Toggle
+                    checked={!!form.enableStory}
+                    onCheckedChange={(v) => setForm((prev) => ({ ...prev, enableStory: v }))}
+                    label="Show our story"
+                />
+            }
+        >
+            {!form.enableStory ? (
+                <p className="text-sm text-muted-foreground">Switch this on to add your story to the site.</p>
+            ) : sections.length === 0 ? (
+                <EmptyState
+                    icon={<BookHeart size={20} />}
+                    title="Start with how you met"
+                    description="A chapter or two is plenty. Guests love the details only you two know."
+                    action={
+                        <Button onClick={add}>
+                            <Plus /> Add a chapter
                         </Button>
-
-                        <Label className="text-black font-semibold">Section Title</Label>
-                        <select
-                            value={section.title}
-                            onChange={(e) =>
-                                handleSectionChange(idx, "title", e.target.value)
-                            }
-                            className="bg-[#FFF5F7] border border-pink-300 rounded px-3 py-2 text-black w-full"
-                        >
-                            {storyTitleOptions.map((title) => (
-                                <option key={title} value={title}>
-                                    {title}
-                                </option>
-                            ))}
-                        </select>
-
-                        <Textarea
-                            className="bg-beige text-black border border-pink-300"
-                            style={{ width: "100%", height: "200px" }}
-                            value={section.paragraph}
-                            onChange={(e) =>
-                                handleSectionChange(idx, "paragraph", e.target.value)
-                            }
-                            placeholder={`Paragraph ${idx + 1}`}
-                        />
-
-                        <div>
-                            <Label className="text-bold pb-2">Optional Image</Label>
-                            <Input
-                                type="file"
-                                accept="image/*"
-                                onChange={(e) =>
-                                    handleImageChange(idx, e.target.files?.[0] || null)
-                                }
-                                className="bg-beige text-black border border-pink-300"
-                            />
-
-                            {(section.image || section.imageUrl) && (
-                                <div className="mt-4">
-                                    <p className="text-black font-medium">Current Image:</p>
-                                    <img
-                                        src={
-                                            section.image
-                                                ? URL.createObjectURL(section.image)
-                                                : section.imageUrl
-                                        }
-                                        alt={`Story Section ${idx + 1}`}
-                                        className="w-48 h-auto rounded border mt-2"
-                                    />
+                    }
+                />
+            ) : (
+                <div className="space-y-4">
+                    {sections.map((section, idx) => (
+                        <div key={idx} className="rounded-xl border bg-background/60 p-4 sm:p-5">
+                            <div className="mb-4 flex items-center justify-between">
+                                <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Chapter {idx + 1}</p>
+                                <div className="flex gap-0.5">
+                                    <IconButton label="Move up" disabled={idx === 0} onClick={() => move(idx, -1)} className="disabled:opacity-30">
+                                        <ArrowUp size={15} />
+                                    </IconButton>
+                                    <IconButton label="Move down" disabled={idx === sections.length - 1} onClick={() => move(idx, 1)} className="disabled:opacity-30">
+                                        <ArrowDown size={15} />
+                                    </IconButton>
+                                    <IconButton
+                                        label="Delete chapter"
+                                        tone="danger"
+                                        onClick={() => window.confirm("Delete this chapter?") && update(sections.filter((_, i) => i !== idx))}
+                                    >
+                                        <Trash2 size={15} />
+                                    </IconButton>
                                 </div>
-                            )}
+                            </div>
+                            <div className="grid gap-5 sm:grid-cols-[200px_1fr]">
+                                <PhotoPicker
+                                    file={section.image}
+                                    savedUrl={section.imageUrl}
+                                    onPick={(file) => patch(idx, { image: file })}
+                                    onRemove={() => patch(idx, { image: null, imageUrl: "" })}
+                                    aspect="aspect-square"
+                                    label="Add a photo"
+                                    hint="Optional"
+                                />
+                                <div className="space-y-4">
+                                    <Field label="Title" htmlFor={`story-title-${idx}`}>
+                                        <TextInput
+                                            id={`story-title-${idx}`}
+                                            list="story-title-ideas"
+                                            value={section.title}
+                                            placeholder="How we met"
+                                            onChange={(e) => patch(idx, { title: e.target.value })}
+                                        />
+                                    </Field>
+                                    <Field label="The story" htmlFor={`story-text-${idx}`}>
+                                        <TextArea
+                                            id={`story-text-${idx}`}
+                                            rows={5}
+                                            value={section.paragraph}
+                                            placeholder="It was a rainy Tuesday in Boston…"
+                                            onChange={(e) => patch(idx, { paragraph: e.target.value })}
+                                        />
+                                    </Field>
+                                </div>
+                            </div>
                         </div>
-                    </div>
-                ))}
-            </div>
-        </div>
+                    ))}
+                    <datalist id="story-title-ideas">
+                        {TITLE_IDEAS.map((t) => (
+                            <option key={t} value={t} />
+                        ))}
+                    </datalist>
+                    <Button variant="outline" onClick={add}>
+                        <Plus /> Add a chapter
+                    </Button>
+                </div>
+            )}
+        </Card>
     );
 };
 
