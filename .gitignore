@@ -8,7 +8,7 @@
 
 # Firebase/Firestore
 firebase-debug.log
-# Service account keys: never commit them (see app-generator/firebase/firebase.js)
+# Service account keys: never commit them (see backend/firebase/firebase.js)
 **/serviceAccount*.json
 
 # Build artifacts
@@ -23,19 +23,19 @@ firebase-debug.log
 **/flutter_*.png
 
 # Ignore generated Flutter apps (important!)
-app-generator/generated_apps/
+legacy/backend-app-generator/generated_apps/
 
 # Optional: Ignore Flutter platform-specific templates
-app-generator/templates/flutter_template/ios/
-app-generator/templates/flutter_template/macos/
-app-generator/templates/flutter_template/android/
-app-generator/templates/flutter_template/linux/
-app-generator/templates/flutter_template/windows/
+legacy/backend-app-generator/templates/flutter_template/ios/
+legacy/backend-app-generator/templates/flutter_template/macos/
+legacy/backend-app-generator/templates/flutter_template/android/
+legacy/backend-app-generator/templates/flutter_template/linux/
+legacy/backend-app-generator/templates/flutter_template/windows/
 
 # Keep Flutter template logic
-!app-generator/templates/flutter_template/pubspec.yaml
-!app-generator/templates/flutter_template/lib/
-!app-generator/templates/flutter_template/lib/**
+!legacy/backend-app-generator/templates/flutter_template/pubspec.yaml
+!legacy/backend-app-generator/templates/flutter_template/lib/
+!legacy/backend-app-generator/templates/flutter_template/lib/**
 
 # Cache & IDE configs
 **/.vscode/

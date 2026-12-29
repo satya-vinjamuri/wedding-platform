@@ -1,3 +1,8 @@
+> **Folders renamed (Dec 29, 2026):** `wedding-app-builder/` is now `web/`,
+> `app-generator/` is now `backend/`, and the Flutter app moved from
+> `flutterapp/src/main/resources/flutter_template/` to `mobile/`. Old
+> generator code is in `legacy/`. Paths below use the old names.
+
 # Wedding Platform — Refactor Roadmap
 **From: Per-Couple App Generation → Multi-Tenant Dynamic App**
 

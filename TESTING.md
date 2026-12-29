@@ -9,15 +9,15 @@ publish writes real data.
 1. **Firebase key for the backend.** The key that was committed to git has
    been revoked by Google. In the Firebase console (Project settings →
    Service accounts), generate a new private key. Never commit it.
-   - Local: save it as `app-generator/firebase/serviceAccount.json`
+   - Local: save it as `backend/firebase/serviceAccount.json`
      (git-ignored).
    - Render: set the environment variable `FIREBASE_SERVICE_ACCOUNT` to the
      file's whole JSON content, then redeploy.
-2. **Run the backend locally:** `cd app-generator && npm install && node app.js`
+2. **Run the backend locally:** `cd backend && npm install && node app.js`
    (listens on port 4000).
-3. **Point the web app at it:** in `wedding-app-builder/.env.local` set
-   `APP_GENERATOR_BASE_URL=http://localhost:4000`.
-4. **Run the web app:** `cd wedding-app-builder && npm run dev`, then open
+3. **Point the web app at it:** in `web/.env.local` set
+   `BACKEND_URL=http://localhost:4000`.
+4. **Run the web app:** `cd web && npm run dev`, then open
    http://localhost:3000.
 
 ## Couple: build the wedding
@@ -87,6 +87,7 @@ publish writes real data.
 
 ## Mobile app
 
+The app moved to `mobile/`, so run `cd mobile && flutter pub get` first.
 Rebuild the Flutter app so it picks up the RSVP changes, then enter the
 wedding code: the app should load the wedding and take an RSVP that shows up
 on the dashboard.
