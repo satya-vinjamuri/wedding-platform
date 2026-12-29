@@ -1,9 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Button } from "@/components/ui/button";
+import { KeyRound } from "lucide-react";
 import { FormState } from "@/types/FormState";
 import { authedFetch } from "@/lib/authedFetch";
+import { Card, EmptyState, PageHeader, StepNav } from "@/components/dashboard/ui";
 import GuestManager from "./GuestManager";
 
 type EventSummaryItem = {
@@ -42,27 +43,22 @@ export default function GuestsStep({ form, savedSlug, goNext, goBack }: Props) {
     }, [refreshRSVP]);
 
     return (
-        <div className="pb-10">
+        <div>
             {savedSlug ? (
-                <GuestManager
-                    slug={savedSlug}
-                    weddingEvents={form.weddingEvents || []}
-                    eventSummary={eventSummary}
-                    refreshRSVP={refreshRSVP}
-                />
+                <GuestManager slug={savedSlug} weddingEvents={form.weddingEvents || []} eventSummary={eventSummary} refreshRSVP={refreshRSVP} />
             ) : (
-                <div className="max-w-2xl space-y-2">
-                    <h2 className="text-2xl font-semibold text-pink-400">Guests &amp; RSVPs</h2>
-                    <p className="text-black">
-                        Choose your wedding code on Getting Started and press Save Details first.
-                        Your guest list is kept under that code.
-                    </p>
-                </div>
+                <>
+                    <PageHeader eyebrow="Guests" title="Guests & RSVPs" />
+                    <Card>
+                        <EmptyState
+                            icon={<KeyRound size={20} />}
+                            title="Save your wedding code first"
+                            description="Your guest list is kept under your wedding code. Choose one on Getting started, then press Save at the top of the page."
+                        />
+                    </Card>
+                </>
             )}
-            <div className="flex gap-3 mt-6">
-                <Button variant="outline" className="font-bold" onClick={goBack}>Back</Button>
-                <Button className="bg-pink-400 text-white font-bold" onClick={goNext}>Next</Button>
-            </div>
+            <StepNav onBack={goBack} onNext={goNext} />
         </div>
     );
 }

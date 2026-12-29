@@ -1,8 +1,16 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+// Guest list and RSVP tracking. Guests find their invitation on the site by
+// name and phone number, so both must match what the couple enters here.
+
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Download, Pencil, Plus, RefreshCw, Search, Trash2, Upload, UserPlus, Users } from 'lucide-react';
+import { toast } from 'react-toastify';
 import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { authedFetch } from '@/lib/authedFetch';
+import { Card, EmptyState, Field, IconButton, PageHeader, Select, TextInput } from '@/components/dashboard/ui';
+import { cn } from '@/lib/utils';
 
 interface EventSummaryItem {
     eventName: string;
@@ -11,13 +19,15 @@ interface EventSummaryItem {
     notAttending: number;
 }
 
+type RsvpStatus = 'pending' | 'confirmed' | 'declined';
+
 interface Guest {
     id: string;
     name: string;
     phone: string;
     allowedGuests: number;
     invitedEvents: string[];
-    rsvpStatus: 'pending' | 'confirmed' | 'declined';
+    rsvpStatus: RsvpStatus;
     guestsAttending: number;
     eventResponses: Record<string, string>;
 }
@@ -29,169 +39,29 @@ interface GuestManagerProps {
     weddingEvents: { id: string; name: string }[];
 }
 
-export default function GuestManager({ eventSummary, slug, weddingEvents, refreshRSVP }: GuestManagerProps) {
+type Draft = { id: string | null; name: string; phone: string; allowedGuests: number; invitedEvents: string[] };
 
-    // Guest-add form — replaces the old workflow where couples edited a
-    // Google Sheet directly.
-    const [guestName, setGuestName] = useState('');
-    const [guestPhone, setGuestPhone] = useState('');
-    const [allowedGuests, setAllowedGuests] = useState(1);
-    const [selectedEvents, setSelectedEvents] = useState<string[]>([]);
-    const [addingGuest, setAddingGuest] = useState(false);
-    const [addGuestMessage, setAddGuestMessage] = useState('');
+const STATUS: Record<RsvpStatus, { label: string; className: string }> = {
+    confirmed: { label: 'Attending', className: 'bg-success/10 text-success' },
+    declined: { label: 'Declined', className: 'bg-destructive/10 text-destructive' },
+    pending: { label: 'Awaiting reply', className: 'bg-muted text-muted-foreground' },
+};
 
-    // Full guest list / table.
-    const [guests, setGuests] = useState<Guest[]>([]);
-    const [guestsLoading, setGuestsLoading] = useState(false);
-    const [guestsError, setGuestsError] = useState('');
+// Parses a CSV with header row: name,phone,allowedGuests,invitedEvents
+// (invitedEvents is a single field with events separated by "|" or ";").
+function parseGuestCSV(text: string) {
+    const lines = text.split(/\r?\n/).filter((l) => l.trim().length > 0);
+    if (lines.length === 0) return [];
 
-    // Search / filter.
-    const [search, setSearch] = useState('');
-    const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'confirmed' | 'declined'>('all');
-    const [eventFilter, setEventFilter] = useState<string>('all');
+    const header = lines[0].split(',').map((h) => h.trim().toLowerCase());
+    const nameIdx = header.indexOf('name');
+    const phoneIdx = header.indexOf('phone');
+    const allowedIdx = header.indexOf('allowedguests');
+    const eventsIdx = header.indexOf('invitedevents');
 
-    // Inline edit.
-    const [editingId, setEditingId] = useState<string | null>(null);
-    const [editName, setEditName] = useState('');
-    const [editPhone, setEditPhone] = useState('');
-    const [editAllowedGuests, setEditAllowedGuests] = useState(1);
-    const [editEvents, setEditEvents] = useState<string[]>([]);
-    const [savingEdit, setSavingEdit] = useState(false);
-
-    // CSV import.
-    const [importing, setImporting] = useState(false);
-    const [importMessage, setImportMessage] = useState('');
-
-    const fetchGuests = async () => {
-        if (!slug) return;
-        setGuestsLoading(true);
-        setGuestsError('');
-        try {
-            const res = await authedFetch(`/api/rsvp/guests?slug=${encodeURIComponent(slug)}`);
-            const data = await res.json();
-            setGuests(data.guests || []);
-        } catch (err) {
-            setGuestsError('Failed to load guest list.');
-        }
-        setGuestsLoading(false);
-    };
-
-    useEffect(() => {
-        fetchGuests();
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [slug]);
-
-    const toggleEvent = (eventName: string) => {
-        setSelectedEvents((prev) =>
-            prev.includes(eventName) ? prev.filter((e) => e !== eventName) : [...prev, eventName]
-        );
-    };
-
-    const handleAddGuest = async () => {
-        if (!guestName.trim() || !guestPhone.trim() || selectedEvents.length === 0) {
-            setAddGuestMessage('Name, phone, and at least one event are required.');
-            return;
-        }
-
-        setAddingGuest(true);
-        setAddGuestMessage('');
-        try {
-            const res = await authedFetch('/api/rsvp/guests', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    slug,
-                    guests: [{
-                        name: guestName.trim(),
-                        phone: guestPhone.trim(),
-                        allowedGuests,
-                        invitedEvents: selectedEvents,
-                    }],
-                }),
-            });
-
-            if (!res.ok) throw new Error('Failed to add guest');
-
-            setAddGuestMessage(`Added ${guestName.trim()} to the guest list.`);
-            setGuestName('');
-            setGuestPhone('');
-            setAllowedGuests(1);
-            setSelectedEvents([]);
-            await Promise.all([refreshRSVP(), fetchGuests()]);
-        } catch (err) {
-            setAddGuestMessage('Failed to add guest. Please try again.');
-        }
-        setAddingGuest(false);
-    };
-
-    const startEdit = (guest: Guest) => {
-        setEditingId(guest.id);
-        setEditName(guest.name);
-        setEditPhone(guest.phone);
-        setEditAllowedGuests(guest.allowedGuests || 1);
-        setEditEvents(guest.invitedEvents || []);
-    };
-
-    const cancelEdit = () => {
-        setEditingId(null);
-    };
-
-    const toggleEditEvent = (eventName: string) => {
-        setEditEvents((prev) =>
-            prev.includes(eventName) ? prev.filter((e) => e !== eventName) : [...prev, eventName]
-        );
-    };
-
-    const saveEdit = async () => {
-        if (!editingId) return;
-        setSavingEdit(true);
-        try {
-            const res = await authedFetch(`/api/rsvp/guests/${editingId}`, {
-                method: 'PATCH',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    slug,
-                    name: editName.trim(),
-                    phone: editPhone.trim(),
-                    allowedGuests: editAllowedGuests,
-                    invitedEvents: editEvents,
-                }),
-            });
-            if (!res.ok) throw new Error('Failed to update guest');
-            setEditingId(null);
-            await Promise.all([refreshRSVP(), fetchGuests()]);
-        } catch (err) {
-            alert('Failed to update guest. Please try again.');
-        }
-        setSavingEdit(false);
-    };
-
-    const handleDeleteGuest = async (guest: Guest) => {
-        if (!confirm(`Remove ${guest.name} from the guest list?`)) return;
-        try {
-            const res = await authedFetch(`/api/rsvp/guests/${guest.id}?slug=${encodeURIComponent(slug)}`, {
-                method: 'DELETE',
-            });
-            if (!res.ok && res.status !== 204) throw new Error('Failed to delete guest');
-            await Promise.all([refreshRSVP(), fetchGuests()]);
-        } catch (err) {
-            alert('Failed to remove guest. Please try again.');
-        }
-    };
-
-    // Parses a CSV with header row: name,phone,allowedGuests,invitedEvents
-    // (invitedEvents is a single field with events separated by "|" or ";").
-    const parseGuestCSV = (text: string) => {
-        const lines = text.split(/\r?\n/).filter((l) => l.trim().length > 0);
-        if (lines.length === 0) return [];
-
-        const header = lines[0].split(',').map((h) => h.trim().toLowerCase());
-        const nameIdx = header.indexOf('name');
-        const phoneIdx = header.indexOf('phone');
-        const allowedIdx = header.indexOf('allowedguests');
-        const eventsIdx = header.indexOf('invitedevents');
-
-        return lines.slice(1).map((line) => {
+    return lines
+        .slice(1)
+        .map((line) => {
             const cols = line.split(',').map((c) => c.trim());
             const eventsRaw = eventsIdx >= 0 ? cols[eventsIdx] || '' : '';
             return {
@@ -203,44 +73,144 @@ export default function GuestManager({ eventSummary, slug, weddingEvents, refres
                     .map((e) => e.trim())
                     .filter(Boolean),
             };
-        }).filter((g) => g.name && g.phone);
+        })
+        .filter((g) => g.name && g.phone);
+}
+
+function Stat({ label, value, hint }: { label: string; value: number | string; hint?: string }) {
+    return (
+        <div className="rounded-2xl border bg-card p-4 shadow-card">
+            <p className="text-sm text-muted-foreground">{label}</p>
+            <p className="mt-1 font-serif text-3xl tabular-nums text-foreground">{value}</p>
+            {hint && <p className="mt-0.5 text-xs text-muted-foreground">{hint}</p>}
+        </div>
+    );
+}
+
+export default function GuestManager({ eventSummary, slug, weddingEvents, refreshRSVP }: GuestManagerProps) {
+    const [guests, setGuests] = useState<Guest[]>([]);
+    const [loading, setLoading] = useState(false);
+    const [loadError, setLoadError] = useState('');
+
+    const [search, setSearch] = useState('');
+    const [statusFilter, setStatusFilter] = useState<'all' | RsvpStatus>('all');
+    const [eventFilter, setEventFilter] = useState<string>('all');
+
+    const [draft, setDraft] = useState<Draft | null>(null);
+    const [draftError, setDraftError] = useState('');
+    const [saving, setSaving] = useState(false);
+
+    const [importing, setImporting] = useState(false);
+    const fileInput = useRef<HTMLInputElement>(null);
+
+    const fetchGuests = async () => {
+        if (!slug) return;
+        setLoading(true);
+        setLoadError('');
+        try {
+            const res = await authedFetch(`/api/rsvp/guests?slug=${encodeURIComponent(slug)}`);
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            const data = await res.json();
+            setGuests(data.guests || []);
+        } catch (err) {
+            console.error('Failed to load guests:', err);
+            setLoadError("We couldn't load your guest list. Please try again.");
+        }
+        setLoading(false);
     };
 
-    const handleImportCSV = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const refreshAll = () => Promise.all([refreshRSVP(), fetchGuests()]);
+
+    useEffect(() => {
+        fetchGuests();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [slug]);
+
+    const allEventNames = weddingEvents.map((e) => e.name);
+
+    const openAdd = () => {
+        setDraftError('');
+        setDraft({ id: null, name: '', phone: '', allowedGuests: 1, invitedEvents: allEventNames });
+    };
+    const openEdit = (g: Guest) => {
+        setDraftError('');
+        setDraft({ id: g.id, name: g.name, phone: g.phone, allowedGuests: g.allowedGuests || 1, invitedEvents: g.invitedEvents || [] });
+    };
+
+    const saveDraft = async (addAnother = false) => {
+        if (!draft) return;
+        const name = draft.name.trim();
+        const phone = draft.phone.trim();
+        if (!name || !phone) return setDraftError('Add a name and phone number. Guests use both to find their invitation.');
+        if (allEventNames.length > 0 && draft.invitedEvents.length === 0) return setDraftError('Pick at least one event.');
+
+        setSaving(true);
+        try {
+            const body = { slug, name, phone, allowedGuests: draft.allowedGuests, invitedEvents: draft.invitedEvents };
+            const res = draft.id
+                ? await authedFetch(`/api/rsvp/guests/${draft.id}`, {
+                      method: 'PATCH',
+                      headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify(body),
+                  })
+                : await authedFetch('/api/rsvp/guests', {
+                      method: 'POST',
+                      headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify({ slug, guests: [{ name, phone, allowedGuests: draft.allowedGuests, invitedEvents: draft.invitedEvents }] }),
+                  });
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            toast.success(draft.id ? `Updated ${name}` : `Added ${name}`);
+            await refreshAll();
+            if (addAnother) openAdd();
+            else setDraft(null);
+        } catch (err) {
+            console.error('Failed to save guest:', err);
+            setDraftError("That didn't save. Please try again.");
+        }
+        setSaving(false);
+    };
+
+    const removeGuest = async (guest: Guest) => {
+        if (!window.confirm(`Remove ${guest.name} from the guest list?`)) return;
+        try {
+            const res = await authedFetch(`/api/rsvp/guests/${guest.id}?slug=${encodeURIComponent(slug)}`, { method: 'DELETE' });
+            if (!res.ok && res.status !== 204) throw new Error(`HTTP ${res.status}`);
+            setDraft(null);
+            await refreshAll();
+        } catch (err) {
+            console.error('Failed to remove guest:', err);
+            toast.error("We couldn't remove that guest. Please try again.");
+        }
+    };
+
+    const importCSV = async (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
+        e.target.value = '';
         if (!file) return;
 
         setImporting(true);
-        setImportMessage('');
         try {
-            const text = await file.text();
-            const parsed = parseGuestCSV(text);
-
+            const parsed = parseGuestCSV(await file.text());
             if (parsed.length === 0) {
-                setImportMessage('No valid guest rows found. Expected columns: name, phone, allowedGuests, invitedEvents.');
-                setImporting(false);
-                e.target.value = '';
-                return;
+                toast.error('No guests found. The file needs columns: name, phone, allowedGuests, invitedEvents.');
+            } else {
+                const res = await authedFetch('/api/rsvp/guests', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ slug, guests: parsed }),
+                });
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                toast.success(`Imported ${parsed.length} guest${parsed.length === 1 ? '' : 's'}`);
+                await refreshAll();
             }
-
-            const res = await authedFetch('/api/rsvp/guests', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ slug, guests: parsed }),
-            });
-
-            if (!res.ok) throw new Error('Import failed');
-
-            setImportMessage(`Imported ${parsed.length} guest${parsed.length === 1 ? '' : 's'}.`);
-            await Promise.all([refreshRSVP(), fetchGuests()]);
         } catch (err) {
-            setImportMessage('Failed to import guest list. Please check the file format and try again.');
+            console.error('Import failed:', err);
+            toast.error("The import didn't work. Check the file and try again.");
         }
         setImporting(false);
-        e.target.value = '';
     };
 
-    const handleExportCSV = () => {
+    const exportCSV = () => {
         const header = ['name', 'phone', 'allowedGuests', 'invitedEvents', 'rsvpStatus', 'guestsAttending'];
         const rows = guests.map((g) => [
             g.name,
@@ -251,9 +221,7 @@ export default function GuestManager({ eventSummary, slug, weddingEvents, refres
             String(g.guestsAttending ?? ''),
         ]);
         const csv = [header, ...rows].map((r) => r.map((v) => `"${(v ?? '').toString().replace(/"/g, '""')}"`).join(',')).join('\n');
-
-        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-        const url = URL.createObjectURL(blob);
+        const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
         const a = document.createElement('a');
         a.href = url;
         a.download = `guest-list-${slug || 'export'}.csv`;
@@ -263,297 +231,284 @@ export default function GuestManager({ eventSummary, slug, weddingEvents, refres
         URL.revokeObjectURL(url);
     };
 
-    const filteredGuests = useMemo(() => {
-        return guests.filter((g) => {
-            if (search.trim() && !g.name.toLowerCase().includes(search.trim().toLowerCase())) return false;
-            if (statusFilter !== 'all' && g.rsvpStatus !== statusFilter) return false;
-            if (eventFilter !== 'all' && !(g.invitedEvents || []).includes(eventFilter)) return false;
-            return true;
-        });
-    }, [guests, search, statusFilter, eventFilter]);
+    const filtered = useMemo(
+        () =>
+            guests.filter((g) => {
+                const q = search.trim().toLowerCase();
+                if (q && !g.name.toLowerCase().includes(q) && !(g.phone || '').includes(q)) return false;
+                if (statusFilter !== 'all' && g.rsvpStatus !== statusFilter) return false;
+                if (eventFilter !== 'all' && !(g.invitedEvents || []).includes(eventFilter)) return false;
+                return true;
+            }),
+        [guests, search, statusFilter, eventFilter]
+    );
+
+    const totals = useMemo(() => {
+        const seats = guests.reduce((n, g) => n + (g.allowedGuests || 0), 0);
+        const attending = guests.filter((g) => g.rsvpStatus === 'confirmed').reduce((n, g) => n + (g.guestsAttending || 0), 0);
+        const replied = guests.filter((g) => g.rsvpStatus !== 'pending').length;
+        return { seats, attending, replied, awaiting: guests.length - replied };
+    }, [guests]);
 
     return (
-        <div className="max-w-4xl mx-auto p-4 sm:p-6 space-y-8 text-[#1A1A1A]">
-            <div className="mb-6">
-                <h2 className="text-2xl font-semibold text-pink-400">Guests &amp; RSVPs</h2>
-                <p className="text-sm text-gray-700 mt-1">
-                    Guests find their invitation with their name and phone number, so both need to match what you enter here.
-                </p>
-            </div>
+        <div>
+            <PageHeader
+                eyebrow="Guests"
+                title="Guests & RSVPs"
+                description="Guests find their invitation with their name and phone number, so enter both the way they'll type them."
+                actions={
+                    <>
+                        <input ref={fileInput} type="file" accept=".csv" className="sr-only" onChange={importCSV} />
+                        <Button variant="outline" onClick={() => fileInput.current?.click()} disabled={importing}>
+                            <Upload /> {importing ? 'Importing…' : 'Import'}
+                        </Button>
+                        <Button onClick={openAdd}>
+                            <UserPlus /> Add guest
+                        </Button>
+                    </>
+                }
+            />
 
-            {/* Add Guest */}
-            <div className="space-y-4 border border-black rounded-md p-4">
-                <h2 className="text-xl font-semibold">Add Guest</h2>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <input
-                        type="text"
-                        placeholder="Guest name"
-                        value={guestName}
-                        onChange={(e) => setGuestName(e.target.value)}
-                        className="border border-gray-400 rounded-md px-3 py-2"
-                    />
-                    <input
-                        type="tel"
-                        placeholder="Phone number"
-                        value={guestPhone}
-                        onChange={(e) => setGuestPhone(e.target.value)}
-                        className="border border-gray-400 rounded-md px-3 py-2"
-                    />
-                    <div className="flex items-center gap-2">
-                        <label className="text-sm font-medium">Allowed guests</label>
-                        <input
-                            type="number"
-                            min={1}
-                            value={allowedGuests}
-                            onChange={(e) => setAllowedGuests(parseInt(e.target.value) || 1)}
-                            className="border border-gray-400 rounded-md px-3 py-2 w-20"
-                        />
-                    </div>
+            <div className="space-y-6">
+                <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                    <Stat label="Invitations" value={guests.length} hint={`${totals.seats} seats in total`} />
+                    <Stat label="Attending" value={totals.attending} hint="people, including plus-ones" />
+                    <Stat label="Replied" value={totals.replied} hint={guests.length ? `${Math.round((totals.replied / guests.length) * 100)}% of invitations` : undefined} />
+                    <Stat label="Awaiting reply" value={totals.awaiting} />
                 </div>
-                {weddingEvents.length > 0 && (
-                    <div>
-                        <p className="text-sm font-medium mb-1">Invited to:</p>
-                        <div className="flex flex-wrap gap-3">
-                            {weddingEvents.map((event) => (
-                                <label key={event.id} className="flex items-center gap-1 text-sm">
-                                    <input
-                                        type="checkbox"
-                                        checked={selectedEvents.includes(event.name)}
-                                        onChange={() => toggleEvent(event.name)}
-                                    />
-                                    {event.name}
-                                </label>
-                            ))}
+
+                {eventSummary.length > 0 && (
+                    <Card
+                        title="By event"
+                        actions={
+                            <Button variant="ghost" size="sm" onClick={refreshAll}>
+                                <RefreshCw /> Refresh
+                            </Button>
+                        }
+                    >
+                        <div className="space-y-4">
+                            {eventSummary.map((item) => {
+                                const total = item.confirmed + item.notAttending + item.notResponded || 1;
+                                return (
+                                    <div key={item.eventName}>
+                                        <div className="mb-1.5 flex flex-wrap items-baseline justify-between gap-x-4 text-sm">
+                                            <span className="font-medium text-foreground">{item.eventName}</span>
+                                            <span className="text-muted-foreground">
+                                                <span className="text-success">{item.confirmed} attending</span> · {item.notAttending} declined · {item.notResponded} no reply
+                                            </span>
+                                        </div>
+                                        <div className="flex h-2 overflow-hidden rounded-full bg-muted">
+                                            <div className="bg-success" style={{ width: `${(item.confirmed / total) * 100}%` }} />
+                                            <div className="bg-destructive/60" style={{ width: `${(item.notAttending / total) * 100}%` }} />
+                                        </div>
+                                    </div>
+                                );
+                            })}
                         </div>
-                    </div>
+                    </Card>
                 )}
-                <Button
-                    onClick={handleAddGuest}
-                    disabled={addingGuest}
-                    className="bg-black text-white font-bold"
+
+                <Card
+                    title="Guest list"
+                    padded={false}
+                    actions={
+                        <Button variant="ghost" size="sm" onClick={exportCSV} disabled={guests.length === 0}>
+                            <Download /> Export
+                        </Button>
+                    }
                 >
-                    {addingGuest ? 'Adding…' : 'Add Guest'}
-                </Button>
-                {addGuestMessage && <p className="text-sm">{addGuestMessage}</p>}
+                    {guests.length > 0 && (
+                        <div className="flex flex-col gap-3 border-b px-5 py-4 sm:flex-row sm:px-6">
+                            <div className="relative flex-1">
+                                <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+                                <TextInput aria-label="Search guests" placeholder="Search by name or phone" value={search} onChange={(e) => setSearch(e.target.value)} className="pl-9" />
+                            </div>
+                            <Select aria-label="Filter by reply" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as 'all' | RsvpStatus)} className="sm:w-44">
+                                <option value="all">Any reply</option>
+                                <option value="confirmed">Attending</option>
+                                <option value="declined">Declined</option>
+                                <option value="pending">Awaiting reply</option>
+                            </Select>
+                            {weddingEvents.length > 0 && (
+                                <Select aria-label="Filter by event" value={eventFilter} onChange={(e) => setEventFilter(e.target.value)} className="sm:w-44">
+                                    <option value="all">All events</option>
+                                    {weddingEvents.map((event) => (
+                                        <option key={event.id} value={event.name}>
+                                            {event.name}
+                                        </option>
+                                    ))}
+                                </Select>
+                            )}
+                        </div>
+                    )}
 
-                <div className="border-t border-gray-300 pt-3 flex flex-col sm:flex-row sm:items-center gap-2">
-                    <label className="text-sm font-medium">
-                        Bulk import (CSV: name, phone, allowedGuests, invitedEvents)
-                    </label>
-                    <input
-                        type="file"
-                        accept=".csv"
-                        onChange={handleImportCSV}
-                        disabled={importing}
-                        className="text-sm"
-                    />
-                </div>
-                {importMessage && <p className="text-sm">{importMessage}</p>}
+                    {loading && guests.length === 0 ? (
+                        <p className="px-6 py-10 text-center text-sm text-muted-foreground">Loading your guests…</p>
+                    ) : loadError ? (
+                        <div className="px-6 py-10 text-center text-sm">
+                            <p className="text-destructive">{loadError}</p>
+                            <Button variant="outline" size="sm" className="mt-3" onClick={fetchGuests}>
+                                Try again
+                            </Button>
+                        </div>
+                    ) : guests.length === 0 ? (
+                        <div className="p-5 sm:p-6">
+                            <EmptyState
+                                icon={<Users size={20} />}
+                                title="Your guest list is empty"
+                                description="Add guests one at a time, or import a spreadsheet saved as CSV with columns name, phone, allowedGuests and invitedEvents."
+                                action={
+                                    <Button onClick={openAdd}>
+                                        <Plus /> Add your first guest
+                                    </Button>
+                                }
+                            />
+                        </div>
+                    ) : filtered.length === 0 ? (
+                        <p className="px-6 py-10 text-center text-sm text-muted-foreground">No guests match these filters.</p>
+                    ) : (
+                        <div className="overflow-x-auto">
+                            <table className="w-full min-w-[640px] text-sm">
+                                <thead>
+                                    <tr className="border-b text-left text-xs uppercase tracking-wider text-muted-foreground">
+                                        <th className="px-6 py-3 font-medium">Guest</th>
+                                        <th className="px-3 py-3 font-medium">Events</th>
+                                        <th className="px-3 py-3 font-medium">Reply</th>
+                                        <th className="px-3 py-3 text-right font-medium">Party</th>
+                                        <th className="w-24 px-6 py-3" />
+                                    </tr>
+                                </thead>
+                                <tbody className="divide-y">
+                                    {filtered.map((g) => (
+                                        <tr key={g.id} className="group hover:bg-muted/40">
+                                            <td className="px-6 py-3">
+                                                <button type="button" onClick={() => openEdit(g)} className="text-left">
+                                                    <p className="font-medium text-foreground">{g.name}</p>
+                                                    <p className="text-xs text-muted-foreground">{g.phone}</p>
+                                                </button>
+                                            </td>
+                                            <td className="px-3 py-3 text-muted-foreground">
+                                                {(g.invitedEvents || []).length === allEventNames.length && allEventNames.length > 1
+                                                    ? 'All events'
+                                                    : (g.invitedEvents || []).join(', ') || '—'}
+                                            </td>
+                                            <td className="px-3 py-3">
+                                                <span className={cn('inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium', STATUS[g.rsvpStatus]?.className)}>
+                                                    {STATUS[g.rsvpStatus]?.label ?? g.rsvpStatus}
+                                                </span>
+                                            </td>
+                                            <td className="px-3 py-3 text-right tabular-nums text-muted-foreground">
+                                                {g.rsvpStatus === 'confirmed' ? `${g.guestsAttending} of ${g.allowedGuests}` : g.allowedGuests}
+                                            </td>
+                                            <td className="px-6 py-3">
+                                                <div className="flex justify-end gap-1 sm:opacity-0 sm:transition sm:group-hover:opacity-100 sm:group-focus-within:opacity-100">
+                                                    <IconButton label={`Edit ${g.name}`} onClick={() => openEdit(g)}>
+                                                        <Pencil size={15} />
+                                                    </IconButton>
+                                                    <IconButton label={`Remove ${g.name}`} tone="danger" onClick={() => removeGuest(g)}>
+                                                        <Trash2 size={15} />
+                                                    </IconButton>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+                    )}
+                </Card>
             </div>
 
-            {/* RSVP Viewer */}
-            <div className="space-y-4">
-                <h2 className="text-xl font-semibold">View RSVP Summary</h2>
-                <div className="flex flex-col sm:flex-row items-start sm:items-center ml-[-20px]">
-                    <Button
-                        variant="outline"
-                        onClick={refreshRSVP}
-                        className="w-full border border-black font-bold sm:w-auto sm:mx-4 mb-2 sm:mb-0"
-                    >
-                        Refresh RSVP Data
-                    </Button>
-                </div>
-
-                <div className="overflow-x-auto">
-                    <table className="min-w-full text-sm border border-black rounded-md">
-                        <thead className="bg-gray-100 border-b border-black">
-                            <tr className='border-b border-black'>
-                                <th className="px-4 py-2 text-left text-pink-700 border-r border-black">Event</th>
-                                <th className="px-4 py-2 text-left border-r border-black">Attending</th>
-                                <th className="px-4 py-2 text-left border-r border-black">Not Attending</th>
-                                <th className="px-4 py-2 text-left border-r border-black">No Response</th>
-                            </tr>
-                        </thead>
-                        <tbody className="border-r border-black">
-                            {eventSummary.map((item, idx) => (
-                                <tr key={idx} className="border-t border-black">
-                                    <td className="px-4 py-2 font-bold text-pink-700 border-r border-black">{item.eventName}</td>
-                                    <td className="px-4 py-2 border-r border-black">{item.confirmed}</td>
-                                    <td className="px-4 py-2 border-r border-black">{item.notAttending}</td>
-                                    <td className="px-4 py-2 border-r border-black">{item.notResponded}</td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-
-            {/* Guest List */}
-            <div className="space-y-4">
-                <div className="flex items-center justify-between flex-wrap gap-2">
-                    <h2 className="text-xl font-semibold">Guest List</h2>
-                    <Button
-                        variant="outline"
-                        onClick={handleExportCSV}
-                        disabled={guests.length === 0}
-                        className="border border-black font-bold"
-                    >
-                        Export CSV
-                    </Button>
-                </div>
-
-                <div className="flex flex-col sm:flex-row gap-3">
-                    <input
-                        type="text"
-                        placeholder="Search by name"
-                        value={search}
-                        onChange={(e) => setSearch(e.target.value)}
-                        className="border border-gray-400 rounded-md px-3 py-2 flex-1"
-                    />
-                    <select
-                        value={statusFilter}
-                        onChange={(e) => setStatusFilter(e.target.value as any)}
-                        className="border border-gray-400 rounded-md px-3 py-2"
-                    >
-                        <option value="all">All statuses</option>
-                        <option value="confirmed">Confirmed</option>
-                        <option value="declined">Declined</option>
-                        <option value="pending">Pending</option>
-                    </select>
-                    <select
-                        value={eventFilter}
-                        onChange={(e) => setEventFilter(e.target.value)}
-                        className="border border-gray-400 rounded-md px-3 py-2"
-                    >
-                        <option value="all">All events</option>
-                        {weddingEvents.map((event) => (
-                            <option key={event.id} value={event.name}>{event.name}</option>
-                        ))}
-                    </select>
-                </div>
-
-                {guestsLoading && <p className="text-sm text-gray-500">Loading guests…</p>}
-                {guestsError && <p className="text-sm text-red-600">{guestsError}</p>}
-
-                {!guestsLoading && !guestsError && (
-                    <div className="overflow-x-auto">
-                        <table className="min-w-full text-sm border border-black rounded-md">
-                            <thead className="bg-gray-100 border-b border-black">
-                                <tr>
-                                    <th className="px-3 py-2 text-left border-r border-black">Name</th>
-                                    <th className="px-3 py-2 text-left border-r border-black">Phone</th>
-                                    <th className="px-3 py-2 text-left border-r border-black">Allowed</th>
-                                    <th className="px-3 py-2 text-left border-r border-black">Invited Events</th>
-                                    <th className="px-3 py-2 text-left border-r border-black">Status</th>
-                                    <th className="px-3 py-2 text-left border-r border-black">Attending</th>
-                                    <th className="px-3 py-2 text-left">Actions</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {filteredGuests.map((guest) => (
-                                    <tr key={guest.id} className="border-t border-black align-top">
-                                        {editingId === guest.id ? (
-                                            <>
-                                                <td className="px-3 py-2 border-r border-black">
-                                                    <input
-                                                        value={editName}
-                                                        onChange={(e) => setEditName(e.target.value)}
-                                                        className="border border-gray-400 rounded px-2 py-1 w-full"
-                                                    />
-                                                </td>
-                                                <td className="px-3 py-2 border-r border-black">
-                                                    <input
-                                                        value={editPhone}
-                                                        onChange={(e) => setEditPhone(e.target.value)}
-                                                        className="border border-gray-400 rounded px-2 py-1 w-full"
-                                                    />
-                                                </td>
-                                                <td className="px-3 py-2 border-r border-black">
-                                                    <input
-                                                        type="number"
-                                                        min={1}
-                                                        value={editAllowedGuests}
-                                                        onChange={(e) => setEditAllowedGuests(parseInt(e.target.value) || 1)}
-                                                        className="border border-gray-400 rounded px-2 py-1 w-16"
-                                                    />
-                                                </td>
-                                                <td className="px-3 py-2 border-r border-black">
-                                                    <div className="flex flex-col gap-1">
-                                                        {weddingEvents.map((event) => (
-                                                            <label key={event.id} className="flex items-center gap-1 text-xs">
-                                                                <input
-                                                                    type="checkbox"
-                                                                    checked={editEvents.includes(event.name)}
-                                                                    onChange={() => toggleEditEvent(event.name)}
-                                                                />
-                                                                {event.name}
-                                                            </label>
-                                                        ))}
-                                                    </div>
-                                                </td>
-                                                <td className="px-3 py-2 border-r border-black text-xs text-gray-500">{guest.rsvpStatus}</td>
-                                                <td className="px-3 py-2 border-r border-black text-xs text-gray-500">{guest.guestsAttending}</td>
-                                                <td className="px-3 py-2">
-                                                    <div className="flex gap-2">
-                                                        <Button
-                                                            onClick={saveEdit}
-                                                            disabled={savingEdit}
-                                                            className="bg-black text-white text-xs px-2 py-1"
-                                                        >
-                                                            {savingEdit ? 'Saving…' : 'Save'}
-                                                        </Button>
-                                                        <Button
-                                                            variant="outline"
-                                                            onClick={cancelEdit}
-                                                            className="text-xs px-2 py-1 border border-black"
-                                                        >
-                                                            Cancel
-                                                        </Button>
-                                                    </div>
-                                                </td>
-                                            </>
-                                        ) : (
-                                            <>
-                                                <td className="px-3 py-2 border-r border-black font-medium">{guest.name}</td>
-                                                <td className="px-3 py-2 border-r border-black">{guest.phone}</td>
-                                                <td className="px-3 py-2 border-r border-black">{guest.allowedGuests}</td>
-                                                <td className="px-3 py-2 border-r border-black">{(guest.invitedEvents || []).join(', ')}</td>
-                                                <td className="px-3 py-2 border-r border-black capitalize">{guest.rsvpStatus}</td>
-                                                <td className="px-3 py-2 border-r border-black">{guest.guestsAttending}</td>
-                                                <td className="px-3 py-2">
-                                                    <div className="flex gap-2">
-                                                        <Button
-                                                            variant="outline"
-                                                            onClick={() => startEdit(guest)}
-                                                            className="text-xs px-2 py-1 border border-black"
-                                                        >
-                                                            Edit
-                                                        </Button>
-                                                        <Button
-                                                            variant="outline"
-                                                            onClick={() => handleDeleteGuest(guest)}
-                                                            className="text-xs px-2 py-1 border border-red-600 text-red-600 hover:bg-red-50"
-                                                        >
-                                                            Delete
-                                                        </Button>
-                                                    </div>
-                                                </td>
-                                            </>
-                                        )}
-                                    </tr>
-                                ))}
-                                {filteredGuests.length === 0 && (
-                                    <tr>
-                                        <td colSpan={7} className="px-3 py-4 text-center text-gray-500">
-                                            No guests match your filters.
-                                        </td>
-                                    </tr>
+            <Dialog open={!!draft} onOpenChange={(open) => !open && setDraft(null)}>
+                <DialogContent className="sm:max-w-lg">
+                    <DialogHeader>
+                        <DialogTitle className="font-serif text-2xl font-normal">{draft?.id ? 'Edit guest' : 'Add a guest'}</DialogTitle>
+                        <DialogDescription>One invitation per household. Plus-ones are counted in the party size.</DialogDescription>
+                    </DialogHeader>
+                    {draft && (
+                        <form
+                            className="space-y-4"
+                            onSubmit={(e) => {
+                                e.preventDefault();
+                                saveDraft();
+                            }}
+                        >
+                            <Field label="Name" htmlFor="guest-name" hint="As it should appear, e.g. The Kapoor family or Sam Lee.">
+                                <TextInput id="guest-name" autoFocus value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
+                            </Field>
+                            <div className="grid grid-cols-[1fr_120px] gap-3">
+                                <Field label="Phone" htmlFor="guest-phone">
+                                    <TextInput id="guest-phone" type="tel" value={draft.phone} placeholder="(555) 123-4567" onChange={(e) => setDraft({ ...draft, phone: e.target.value })} />
+                                </Field>
+                                <Field label="Party size" htmlFor="guest-allowed">
+                                    <TextInput
+                                        id="guest-allowed"
+                                        type="number"
+                                        min={1}
+                                        value={draft.allowedGuests}
+                                        onChange={(e) => setDraft({ ...draft, allowedGuests: Math.max(1, parseInt(e.target.value) || 1) })}
+                                    />
+                                </Field>
+                            </div>
+                            {weddingEvents.length > 0 && (
+                                <Field label="Invited to">
+                                    <div className="flex flex-wrap gap-2">
+                                        {weddingEvents.map((event) => {
+                                            const on = draft.invitedEvents.includes(event.name);
+                                            return (
+                                                <button
+                                                    key={event.id}
+                                                    type="button"
+                                                    aria-pressed={on}
+                                                    onClick={() =>
+                                                        setDraft({
+                                                            ...draft,
+                                                            invitedEvents: on ? draft.invitedEvents.filter((n) => n !== event.name) : [...draft.invitedEvents, event.name],
+                                                        })
+                                                    }
+                                                    className={cn(
+                                                        'rounded-full border px-3 py-1.5 text-sm transition',
+                                                        on ? 'border-brand bg-brand-soft text-brand' : 'bg-card text-muted-foreground hover:border-foreground/30'
+                                                    )}
+                                                >
+                                                    {event.name}
+                                                </button>
+                                            );
+                                        })}
+                                    </div>
+                                </Field>
+                            )}
+                            {draftError && (
+                                <p role="alert" className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">
+                                    {draftError}
+                                </p>
+                            )}
+                            <DialogFooter className="gap-2 pt-2 sm:justify-between">
+                                {draft.id ? (
+                                    <Button
+                                        type="button"
+                                        variant="ghost"
+                                        className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                                        onClick={() => {
+                                            const g = guests.find((x) => x.id === draft.id);
+                                            if (g) removeGuest(g);
+                                        }}
+                                    >
+                                        <Trash2 /> Remove
+                                    </Button>
+                                ) : (
+                                    <Button type="button" variant="outline" disabled={saving} onClick={() => saveDraft(true)}>
+                                        Save &amp; add another
+                                    </Button>
                                 )}
-                            </tbody>
-                        </table>
-                    </div>
-                )}
-            </div>
+                                <Button type="submit" disabled={saving}>
+                                    {saving ? 'Saving…' : draft.id ? 'Save guest' : 'Add guest'}
+                                </Button>
+                            </DialogFooter>
+                        </form>
+                    )}
+                </DialogContent>
+            </Dialog>
         </div>
     );
 }
