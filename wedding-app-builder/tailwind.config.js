@@ -11,7 +11,7 @@ module.exports = {
                 lightpink: "#3a2e33",
             },
             fontFamily: {
-                serif: ["Playfair Display", "serif"],
+                serif: ["var(--font-playfair)", "Playfair Display", "serif"],
                 sans: ["Inter", "sans-serif"],
             },
         },

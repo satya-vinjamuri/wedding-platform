@@ -9,13 +9,38 @@ import {
     Dialog, DialogTrigger, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
 } from "@/components/ui/dialog";
 
-import Image from "next/image";
+import { initials, isFamilyRole, namedMembers, sortByRole } from "@/lib/weddingParty";
+import { PartyMember } from "@/types/FormState";
 
 type Props = {
     form: FormState;
     activeTab: string;
     setActiveTab: (tab: string) => void;
 };
+
+// Shows a just-picked File, else the saved Storage URL, else initials.
+function PartyPhoto({ member }: { member: PartyMember }) {
+    const [fileUrl, setFileUrl] = useState<string | null>(null);
+    React.useEffect(() => {
+        if (!(member.image instanceof File)) {
+            setFileUrl(null);
+            return;
+        }
+        const url = URL.createObjectURL(member.image);
+        setFileUrl(url);
+        return () => URL.revokeObjectURL(url);
+    }, [member.image]);
+
+    const src = fileUrl ?? member.imageUrl ?? null;
+    return src ? (
+        // eslint-disable-next-line @next/next/no-img-element -- blob: and Firebase Storage URLs
+        <img src={src} alt={member.name} className="w-16 h-16 mx-auto rounded-full object-cover" />
+    ) : (
+        <div className="w-16 h-16 mx-auto rounded-full bg-white/60 flex items-center justify-center font-semibold">
+            {initials(member.name)}
+        </div>
+    );
+}
 
 const fontMap: Record<string, string> = {
     Script: "'Dancing Script', cursive",
@@ -167,64 +192,39 @@ export default function AppPreviewRenderer({ form, activeTab, setActiveTab }: Pr
                     )}
                 </div>
             );
-        case "party":
-            const familyRolesList = [
-                "Mother of the Bride",
-                "Father of the Bride",
-                "Mother of the Groom",
-                "Father of the Groom",
-                "Sister of Bride",
-                "Brother of Bride",
-                "Sister of Groom",
-                "Brother of Groom",
-                "Grandparent of Bride",
-                "Grandparent of Groom",
-                "Other",
-            ];
-
-            const splitRoles = (members: typeof form.weddingParty.bride) => {
-                const familyRoles = members.filter((m) => familyRolesList.includes(m.role));
-                const partyRoles = members.filter((m) => !familyRolesList.includes(m.role));
-                return { familyRoles, partyRoles };
-            };
-
+        case "party": {
             const renderMembers = (members: typeof form.weddingParty.bride, prefix: string) =>
-                members.map((m, i) => (
-                    <div key={`${prefix}-${i}`} className="space-y-2">
-                        {m.image ? (
-                            <Image
-                                src={typeof m.image === "string" ? m.image : URL.createObjectURL(m.image)}
-                                alt={m.name || "Wedding party member"}
-                                width={80}
-                                height={80}
-                                className="w-20 h-20 mx-auto rounded-full object-cover"
-                            />
-                        ) : (
-                            <br />
-                        )}
-                        <p className="font-bold">{m.name || <br />}</p>
-                        <p className="text-xs">
-                            {m.role || <br />} <br /> {m.relation || <br />}
-                        </p>
+                sortByRole(namedMembers(members)).map((m, i) => (
+                    <div key={`${prefix}-${i}`} className="space-y-1">
+                        <PartyPhoto member={m} />
+                        <p className="font-semibold leading-tight">{m.name}</p>
+                        {m.role && <p className="text-[10px] uppercase tracking-wider opacity-80">{m.role}</p>}
+                        {m.relation && <p className="text-[11px] opacity-70">{m.relation}</p>}
                     </div>
                 ));
 
-            const { familyRoles: brideFamily, partyRoles: brideParty } = splitRoles(form.weddingParty.bride);
-            const { familyRoles: groomFamily, partyRoles: groomParty } = splitRoles(form.weddingParty.groom);
+            const attendants = (side: "bride" | "groom") => form.weddingParty[side].filter((m) => !isFamilyRole(m.role));
+            const family = (side: "bride" | "groom") => form.weddingParty[side].filter((m) => isFamilyRole(m.role));
 
             return (
-                <div className="text-sm px-4 py-6 space-y-8 text-center" style={sectionStyle}>
+                <div className="text-sm px-4 py-6 space-y-6 text-center" style={sectionStyle}>
                     <h3 className="text-xl font-bold">Wedding Party</h3>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
-                        {renderMembers(brideFamily, "bride-family")}
-                        {renderMembers(groomFamily, "groom-family")}
-                        {renderMembers(brideParty, "bride-party")}
-                        {renderMembers(groomParty, "groom-party")}
+                    <div className="grid grid-cols-2 gap-4">
+                        {renderMembers(attendants("bride"), "bride-party")}
+                        {renderMembers(attendants("groom"), "groom-party")}
                     </div>
+                    {(namedMembers(family("bride")).length > 0 || namedMembers(family("groom")).length > 0) && (
+                        <>
+                            <h3 className="text-lg font-bold">Family</h3>
+                            <div className="grid grid-cols-2 gap-4">
+                                {renderMembers(family("bride"), "bride-family")}
+                                {renderMembers(family("groom"), "groom-family")}
+                            </div>
+                        </>
+                    )}
                 </div>
             );
-
+        }
 
         case "itinerary":
             return (

@@ -5,6 +5,7 @@ import RSVP from '@/components/website/RSVP';
 import Home from './Home';
 import Contact from './Contact';
 import Events from './Events';
+import WeddingParty from './WeddingParty';
 
 export default function WeddingSiteTabs({ data }: { data: any }) {
     const [activeTab, setActiveTab] = useState("saveTheDate");
@@ -84,25 +85,7 @@ export default function WeddingSiteTabs({ data }: { data: any }) {
                     </div>
                 )}
                 {activeTab === 'weddingParty' && data.enableWeddingParty && (
-                    <div className="flex justify-center w-full ml-[100px]">
-                        <div className="flex flex-col md:flex-row justify-center gap-12 max-w-4xl w-full px-4">
-                            {["bride", "groom"].map((side) => (
-                                <div key={side} className="w-full">
-                                    <h2 className="text-2xl font-bold capitalize mb-4 underline">
-                                        {side === "bride" ? `${data.brideName}'s family` : `${data.groomName}'s family`}
-                                    </h2>
-                                    <div className="space-y-4">
-                                        {data.weddingParty[side]?.map((person: any, i: number) => (
-                                            <div key={i}>
-                                                <h3 className="text-xl font-semibold">{person.name}</h3>
-                                                <p className="text-gray-600">{person.role}</p>
-                                            </div>
-                                        ))}
-                                    </div>
-                                </div>
-                            ))}
-                        </div>
-                    </div>
+                    <WeddingParty brideName={data.brideName} groomName={data.groomName} weddingParty={data.weddingParty} />
                 )}
                 {activeTab === 'contact' && data.contactInfo?.length > 0 && <Contact form={data} />}
             </div>
