@@ -8,6 +8,8 @@
 
 # Firebase/Firestore
 firebase-debug.log
+# Service account keys: never commit them (see app-generator/firebase/firebase.js)
+**/serviceAccount*.json
 
 # Build artifacts
 *.log
