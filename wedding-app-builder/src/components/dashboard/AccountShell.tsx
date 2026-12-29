@@ -12,9 +12,7 @@ export default function AccountShell({ children }: { children: React.ReactNode }
         <div data-dashboard className="min-h-screen bg-background">
             <header className="border-b bg-card/80 backdrop-blur">
                 <div className="mx-auto flex max-w-3xl items-center justify-between px-5 py-4">
-                    <Link href="/" aria-label="WedDesigner home">
-                        <Wordmark />
-                    </Link>
+                    <Wordmark />
                     <Link href="/app-info" className="inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground transition hover:text-foreground">
                         <ArrowLeft size={16} /> Back to my wedding
                     </Link>

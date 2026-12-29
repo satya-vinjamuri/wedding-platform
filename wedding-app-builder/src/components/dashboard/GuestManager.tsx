@@ -379,7 +379,37 @@ export default function GuestManager({ eventSummary, slug, weddingEvents, refres
                     ) : filtered.length === 0 ? (
                         <p className="px-6 py-10 text-center text-sm text-muted-foreground">No guests match these filters.</p>
                     ) : (
-                        <div className="overflow-x-auto">
+                        <>
+                        {/* Phones: one card per guest, so nothing hides off-screen. */}
+                        <ul className="divide-y sm:hidden">
+                            {filtered.map((g) => (
+                                <li key={g.id} className="flex items-start gap-3 px-5 py-4">
+                                    <button type="button" onClick={() => openEdit(g)} className="min-w-0 flex-1 text-left">
+                                        <p className="font-medium text-foreground">{g.name}</p>
+                                        <p className="text-xs text-muted-foreground">{g.phone}</p>
+                                        <p className="mt-1.5 text-xs text-muted-foreground">
+                                            {allEventIds.length > 1 && allEventIds.every((id) => (g.invitedEvents || []).includes(id))
+                                                ? 'All events'
+                                                : (g.invitedEvents || []).map(eventLabel).filter(Boolean).join(', ') || '—'}
+                                            {' · '}
+                                            {g.rsvpStatus === 'confirmed' ? `${g.guestsAttending} of ${g.allowedGuests} coming` : `Party of ${g.allowedGuests}`}
+                                        </p>
+                                        <span className={cn('mt-2 inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium', STATUS[g.rsvpStatus]?.className)}>
+                                            {STATUS[g.rsvpStatus]?.label ?? g.rsvpStatus}
+                                        </span>
+                                    </button>
+                                    <div className="flex shrink-0 gap-1">
+                                        <IconButton label={`Edit ${g.name}`} onClick={() => openEdit(g)}>
+                                            <Pencil size={15} />
+                                        </IconButton>
+                                        <IconButton label={`Remove ${g.name}`} tone="danger" onClick={() => removeGuest(g)}>
+                                            <Trash2 size={15} />
+                                        </IconButton>
+                                    </div>
+                                </li>
+                            ))}
+                        </ul>
+                        <div className="hidden overflow-x-auto sm:block">
                             <table className="w-full min-w-[640px] text-sm">
                                 <thead>
                                     <tr className="border-b text-left text-xs uppercase tracking-wider text-muted-foreground">
@@ -427,6 +457,7 @@ export default function GuestManager({ eventSummary, slug, weddingEvents, refres
                                 </tbody>
                             </table>
                         </div>
+                        </>
                     )}
                 </Card>
             </div>
