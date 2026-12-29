@@ -15,9 +15,8 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Card, PageHeader, StepNav } from "@/components/dashboard/ui";
 import AppPreviewRenderer from "@/components/utilities/AppPreviewRenderer";
 import { getPublishIssues } from "@/components/utilities/FormValidation";
-import { isWeddingCodeTaken } from "@/lib/weddingCode";
+import { isWeddingCodeTaken, suggestWeddingCode } from "@/lib/weddingCode";
 import { saveFormToFirestore } from "@/lib/saveFormToFirestore";
-import { generateSlug } from "@/lib/generateSlug";
 import { useAuth } from "@/context/AuthContext";
 import { db } from "@/lib/firebaseConfig";
 import { cn } from "@/lib/utils";
@@ -49,9 +48,9 @@ export default function Preview({ form, goBack, navigateToSection, isPublished, 
     const publish = async () => {
         if (!user || required.length > 0) return;
         setPublishing(true);
-        // Keep the couple's wedding code; only generate one if it's blank.
-        const slug = code || generateSlug(form.brideName, form.groomName, form.weddingDate);
         try {
+            // Keep the couple's wedding code; only suggest one if it's blank.
+            const slug = code || (await suggestWeddingCode(form, "", user.uid));
             if (await isWeddingCodeTaken(slug, user.uid)) {
                 toast.error(`The wedding code "${slug}" is already taken. Choose another on Getting started.`);
                 navigateToSection("appInfo");

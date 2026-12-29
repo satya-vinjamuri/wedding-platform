@@ -433,7 +433,7 @@ export default function GuestManager({ eventSummary, slug, weddingEvents, refres
                                 saveDraft();
                             }}
                         >
-                            <Field label="Name" htmlFor="guest-name" hint="As it should appear, e.g. The Kapoor family or Sam Lee.">
+                            <Field label="Name" htmlFor="guest-name" hint="The name this guest will type to find their invitation, e.g. Sam Lee.">
                                 <TextInput id="guest-name" autoFocus value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
                             </Field>
                             <div className="grid grid-cols-[1fr_120px] gap-3">

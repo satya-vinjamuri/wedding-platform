@@ -1,11 +1,14 @@
 "use client";
 
-import React from "react";
-import { Check, Link2 } from "lucide-react";
+import React, { useState } from "react";
+import { Check, Link2, Loader2, Sparkles } from "lucide-react";
 import { FormState } from "@/types/FormState";
 import { requiredScreens, screenToggles } from "@/types/ScreenTypes";
 import { Card, Field, PageHeader, StepNav, TextInput, Toggle } from "@/components/dashboard/ui";
 import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
+import { useAuth } from "@/context/AuthContext";
+import { suggestWeddingCode } from "@/lib/weddingCode";
 
 type Props = {
     form: FormState;
@@ -20,7 +23,24 @@ export default function GettingStarted({ form, setForm, goNext }: Props) {
     const set = <K extends keyof FormState>(field: K, value: FormState[K]) =>
         setForm((prev) => ({ ...prev, [field]: value }));
 
+    const { user } = useAuth();
     const code = (form.websiteSlug || "").trim();
+    const [suggesting, setSuggesting] = useState(false);
+    const [suggested, setSuggested] = useState<string | null>(null);
+
+    // Each press offers the next available idea, so couples can browse.
+    const suggest = async () => {
+        setSuggesting(true);
+        try {
+            const next = await suggestWeddingCode(form, code, user?.uid);
+            set("websiteSlug", next);
+            setSuggested(next);
+        } catch (err) {
+            console.error("Couldn't suggest a wedding code:", err);
+        } finally {
+            setSuggesting(false);
+        }
+    };
 
     return (
         <div>
@@ -79,15 +99,33 @@ export default function GettingStarted({ form, setForm, goNext }: Props) {
                     title="Your wedding code"
                     description="Guests use this code to open your wedding in the app, and it's the address of your website."
                 >
-                    <Field label="Wedding code" htmlFor="wedding-code" hint="Letters, numbers and dashes. Keep it short and easy to type.">
-                        <TextInput
-                            id="wedding-code"
-                            value={form.websiteSlug}
-                            placeholder="priya-and-arjun"
-                            autoCapitalize="none"
-                            spellCheck={false}
-                            onChange={(e) => set("websiteSlug", e.target.value.replace(/\s+/g, "-").replace(/[^A-Za-z0-9-]/g, ""))}
-                        />
+                    <Field
+                        label="Wedding code"
+                        htmlFor="wedding-code"
+                        hint={
+                            suggested && suggested === code ? (
+                                <span className="inline-flex items-center gap-1 text-success">
+                                    <Check size={12} /> Available. Press Suggest again for another idea.
+                                </span>
+                            ) : (
+                                "Letters, numbers and dashes. Keep it short and easy to type."
+                            )
+                        }
+                    >
+                        <div className="flex gap-2">
+                            <TextInput
+                                id="wedding-code"
+                                value={form.websiteSlug}
+                                placeholder="priya-and-arjun"
+                                autoCapitalize="none"
+                                spellCheck={false}
+                                onChange={(e) => set("websiteSlug", e.target.value.replace(/\s+/g, "-").replace(/[^A-Za-z0-9-]/g, ""))}
+                            />
+                            <Button type="button" variant="outline" className="h-10 shrink-0" onClick={suggest} disabled={suggesting}>
+                                {suggesting ? <Loader2 className="animate-spin" /> : <Sparkles />}
+                                {code ? "Suggest another" : "Suggest a code"}
+                            </Button>
+                        </div>
                     </Field>
                     <div className="mt-4 flex items-center gap-2 rounded-lg bg-muted px-3 py-2.5 text-sm">
                         <Link2 size={15} className="shrink-0 text-muted-foreground" />
