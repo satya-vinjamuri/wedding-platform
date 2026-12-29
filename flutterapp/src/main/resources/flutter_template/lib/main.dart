@@ -10,6 +10,8 @@ import 'common/layout/layout.dart';
 import 'models/wedding_config.dart';
 import 'providers/wedding_config_provider.dart';
 import 'theme/wedding_theme.dart';
+import 'screens/home_screen.dart';
+import 'screens/builder/builder_shell.dart';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Entry point
@@ -80,9 +82,16 @@ class _AppShellState extends State<AppShell> {
 
   Future<void> _restoreSession() async {
     final provider = context.read<WeddingConfigProvider>();
-    final savedSlug = await provider.tryRestoreLastWedding();
+
+    // A logged-in couple takes priority over a remembered guest slug —
+    // if they're signed in, they almost certainly want to keep building,
+    // not view their own wedding as a guest would.
+    final restoredAsOwner = await provider.tryRestoreOwnerSession();
+    if (!restoredAsOwner) {
+      _restoredSlug = await provider.tryRestoreLastWedding();
+    }
+
     setState(() {
-      _restoredSlug = savedSlug;
       _initialized = true;
     });
   }
@@ -97,152 +106,27 @@ class _AppShellState extends State<AppShell> {
 
     final configProvider = context.watch<WeddingConfigProvider>();
 
-    // If a wedding is loaded, go through auth then home
-    if (configProvider.isLoaded && configProvider.config != null) {
+    // Couple/owner path: skip the guest password gate entirely and go
+    // straight to the in-app builder.
+    if (configProvider.isOwnerMode) {
+      if (configProvider.isLoading) {
+        return const Scaffold(body: Center(child: CircularProgressIndicator()));
+      }
+      if (configProvider.isLoaded && configProvider.config != null) {
+        return BuilderShell(config: configProvider.config!);
+      }
+    }
+
+    // Guest path: if a wedding is loaded, go through the password gate.
+    if (!configProvider.isOwnerMode &&
+        configProvider.isLoaded &&
+        configProvider.config != null) {
       return AuthGate(config: configProvider.config!);
     }
 
     // Otherwise show the entry screen (with pre-filled slug if we have one,
     // in which case we auto-load it instead of waiting for a tap).
-    return EntryScreen(prefilledSlug: _restoredSlug);
-  }
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// EntryScreen — couple/guest landing page where a wedding code is entered.
-// Auto-loads a previously-used slug on relaunch so returning users skip
-// straight to AuthGate/WeddingHomePage instead of re-typing their code.
-// ─────────────────────────────────────────────────────────────────────────────
-
-class EntryScreen extends StatefulWidget {
-  final String? prefilledSlug;
-  const EntryScreen({super.key, this.prefilledSlug});
-
-  @override
-  State<EntryScreen> createState() => _EntryScreenState();
-}
-
-class _EntryScreenState extends State<EntryScreen> {
-  late final TextEditingController _controller;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = TextEditingController(text: widget.prefilledSlug ?? '');
-
-    // If we have a remembered slug, load it automatically — returning users
-    // shouldn't have to re-type their code every time they open the app.
-    if (widget.prefilledSlug != null && widget.prefilledSlug!.isNotEmpty) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) {
-          context.read<WeddingConfigProvider>().loadWedding(widget.prefilledSlug!);
-        }
-      });
-    }
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  void _submit(WeddingConfigProvider provider) {
-    if (provider.isLoading) return;
-    FocusScope.of(context).unfocus();
-    provider.loadWedding(_controller.text);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final provider = context.watch<WeddingConfigProvider>();
-
-    return Scaffold(
-      backgroundColor: const Color(0xFFF7F5F1),
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(32.0),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: 64,
-                  height: 64,
-                  decoration: const BoxDecoration(
-                    color: Colors.black,
-                    shape: BoxShape.circle,
-                  ),
-                  child: const Icon(Icons.favorite, color: Colors.white, size: 28),
-                ),
-                const SizedBox(height: 20),
-                Text(
-                  'WeddingApp',
-                  style: GoogleFonts.playfairDisplay(
-                    fontSize: 28,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  'Enter your wedding code to get started',
-                  style: GoogleFonts.merriweather(
-                    fontSize: 14,
-                    color: Colors.grey[600],
-                  ),
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: 32),
-                TextField(
-                  controller: _controller,
-                  textInputAction: TextInputAction.go,
-                  autocorrect: false,
-                  onSubmitted: (_) => _submit(provider),
-                  decoration: const InputDecoration(
-                    border: OutlineInputBorder(),
-                    labelText: 'Wedding code (e.g. satya-and-priya)',
-                    prefixIcon: Icon(Icons.search),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                if (provider.notFound)
-                  Text(
-                    'No wedding found for that code.',
-                    style: const TextStyle(color: Colors.red),
-                  ),
-                if (provider.hasError)
-                  Text(
-                    provider.errorMessage ?? 'Something went wrong.',
-                    style: const TextStyle(color: Colors.red),
-                  ),
-                const SizedBox(height: 8),
-                SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton(
-                    onPressed: provider.isLoading ? null : () => _submit(provider),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.black,
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                    ),
-                    child: provider.isLoading
-                        ? const SizedBox(
-                            height: 20,
-                            width: 20,
-                            child: CircularProgressIndicator(
-                              color: Colors.white,
-                              strokeWidth: 2,
-                            ),
-                          )
-                        : const Text('Find Wedding'),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
+    return HomeScreen(prefilledSlug: _restoredSlug);
   }
 }
 

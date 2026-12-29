@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:flutter_template/main.dart';
 import 'package:flutter_template/providers/wedding_config_provider.dart';
 
 class SettingsScreen extends StatelessWidget {
@@ -76,7 +75,7 @@ class SettingsScreen extends StatelessWidget {
                     .map(
                       (faq) => ListTile(
                         title: Text(
-                          'Q: ${faq.question}\nA: ${faq.answer}',
+                          'Q: ${faq.displayQuestion}\nA: ${faq.answer}',
                           style: GoogleFonts.playfairDisplay(fontSize: 16),
                         ),
                       ),

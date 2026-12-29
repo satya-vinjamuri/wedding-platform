@@ -45,5 +45,9 @@
 	<true/>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>WeddingApp needs access to your photos so you can add pictures to your wedding site (background, save the date, story, wedding party).</string>
+	<key>NSCameraUsageDescription</key>
+	<string>WeddingApp needs camera access so you can take a photo to add to your wedding site.</string>
 </dict>
 </plist>

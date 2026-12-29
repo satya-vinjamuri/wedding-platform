@@ -19,16 +19,18 @@ class ItineraryScreen extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              event.title,
+              event.name,
               style: GoogleFonts.playfairDisplay(
                 fontSize: 17,
                 fontWeight: FontWeight.bold,
               ),
             ),
             const SizedBox(height: 4),
-            if (event.date.isNotEmpty || event.time.isNotEmpty)
+            if (event.date.isNotEmpty || event.timeRangeLabel.isNotEmpty)
               Text(
-                [event.date, event.time].where((s) => s.isNotEmpty).join(' · '),
+                [event.date, event.timeRangeLabel]
+                    .where((s) => s.isNotEmpty)
+                    .join(' · '),
                 style: GoogleFonts.merriweather(fontSize: 14, color: Colors.black87),
               ),
             if (event.location.isNotEmpty)
@@ -36,24 +38,16 @@ class ItineraryScreen extends StatelessWidget {
                 event.location,
                 style: GoogleFonts.merriweather(fontSize: 14, color: Colors.black54),
               ),
-            if (event.dresscode.isNotEmpty)
+            if (event.dressCode.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.only(top: 4),
                 child: Text(
-                  'Dress code: ${event.dresscode}',
+                  'Dress code: ${event.dressCode}',
                   style: GoogleFonts.merriweather(
                     fontSize: 13,
                     fontStyle: FontStyle.italic,
                     color: Colors.black54,
                   ),
-                ),
-              ),
-            if (event.description.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Text(
-                  event.description,
-                  style: GoogleFonts.merriweather(fontSize: 14),
                 ),
               ),
           ],

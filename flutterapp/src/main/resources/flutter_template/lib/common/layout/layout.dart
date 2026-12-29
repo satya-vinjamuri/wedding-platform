@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:flutter_template/settings.dart';
 import 'package:flutter_template/itinerary.dart';
+import 'package:flutter_template/our_story.dart';
 import 'package:flutter_template/our_family.dart';
 import 'package:flutter_template/photo_gallery.dart';
 import 'package:flutter_template/wedding_party.dart';
@@ -31,14 +32,16 @@ class Layout extends StatelessWidget {
     // Home is always available; everything else is opt-in via config flags.
     final navItems = <_NavItem>[
       const _NavItem(icon: Icons.home, screenBuilder: _popToHome),
-      if (config?.enableOurStory ?? true)
-        _NavItem(icon: Icons.book, screenBuilder: () => const OurFamilyScreen()),
+      if (config?.enableStory ?? true)
+        _NavItem(icon: Icons.book, screenBuilder: () => const OurStoryScreen()),
       if (config?.enableGallery ?? false)
         _NavItem(icon: Icons.photo_album, screenBuilder: () => const DriveGalleryScreen()),
       if (config?.enableItinerary ?? true)
         _NavItem(icon: Icons.calendar_today, screenBuilder: () => const ItineraryScreen()),
       if (config?.enableWeddingParty ?? false)
         _NavItem(icon: Icons.groups, screenBuilder: () => const WeddingPartyScreen()),
+      if (config != null && config.hasFamily)
+        _NavItem(icon: Icons.family_restroom, screenBuilder: () => const OurFamilyScreen()),
       if (config?.enableRSVP ?? true)
         _NavItem(icon: Icons.event_available, screenBuilder: () => const RSVPFormScreen()),
       if (config?.enableRegistry ?? false)

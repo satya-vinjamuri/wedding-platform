@@ -113,6 +113,37 @@ class WeddingDataService {
     });
   }
 
+  /// Fetches a wedding config directly by the owner's Firebase Auth uid —
+  /// the web designer writes each couple's doc to `weddingApps/{uid}`
+  /// (see `saveFormToFirestore.ts`), so this is how a logged-in couple
+  /// finds their own wedding without needing to know/type a slug.
+  ///
+  /// Returns null if the couple hasn't saved anything yet (brand new
+  /// account) — callers should fall back to `WeddingConfig.blank()`.
+  Future<WeddingConfig?> fetchByOwnerUid(String uid) async {
+    try {
+      final doc = await _firestore.collection(_collection).doc(uid).get();
+      if (!doc.exists) return null;
+      return WeddingConfig.fromFirestore(doc);
+    } on FirebaseException catch (e) {
+      throw WeddingDataException(
+        'Could not load your wedding: ${e.message}',
+        code: e.code,
+      );
+    }
+  }
+
+  /// Streams real-time updates for the owner's wedding doc by uid — so
+  /// edits made on the web designer show up live in the app and vice
+  /// versa while the couple has both open.
+  Stream<WeddingConfig?> streamByOwnerUid(String uid) {
+    return _firestore
+        .collection(_collection)
+        .doc(uid)
+        .snapshots()
+        .map((doc) => doc.exists ? WeddingConfig.fromFirestore(doc) : null);
+  }
+
   /// Clears the in-memory cache.
   /// Call this when the user chooses to switch to a different wedding.
   void clearCache() => _cache.clear();
