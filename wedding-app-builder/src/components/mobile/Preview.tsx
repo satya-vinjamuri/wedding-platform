@@ -1,110 +1,92 @@
-// Preview.tsx (Cleaned Up)
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState } from "react";
 import { FormState } from "@/types/FormState";
-import { WorkStatus } from "@/types/WorkStatus";
 import { Button } from "@/components/ui/button";
 import {
-    Home, BookOpen, Users2, CalendarDays, Settings, CalendarIcon, ChevronDown, ChevronUp
+    Home, BookOpen, Users2, CalendarDays, Settings,
 } from "lucide-react";
 import {
-    collection, query, orderBy, limit, getFirestore, doc, setDoc, getDoc, getDocs, serverTimestamp,
+    collection, query, where, limit, doc, setDoc, getDocs, serverTimestamp,
 } from "firebase/firestore";
 import { useAuth } from "@/context/AuthContext";
-import { ref, uploadBytes, getDownloadURL } from "firebase/storage";
-import { storage } from "@/lib/firebaseConfig";
+import { db } from "@/lib/firebaseConfig";
 import {
-    Dialog, DialogTrigger, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
+    Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
 } from "@/components/ui/dialog";
-import Countdown from "@/components/utilities/Countdown";
 import { saveFormToFirestore } from "@/lib/saveFormToFirestore";
 import AppPreviewRenderer from "@/components/utilities/AppPreviewRenderer";
 import { validateRequiredFields } from "@/components/utilities/FormValidation";
 import { generateSlug } from "@/lib/generateSlug";
 
-const db = getFirestore();
 
 type Props = {
     form: FormState;
     goBack: () => void;
-    isSubmitted: boolean;
-    navigateToSection: (sectionId: string) => void; // 🆕
+    isPublished: boolean;
+    navigateToSection: (sectionId: string) => void;
 
 };
 
-export default function Preview({ form, goBack, navigateToSection, isSubmitted }: Props) {
+export default function Preview({ form, goBack, navigateToSection, isPublished }: Props) {
     const { user } = useAuth();
     const [activeTab, setActiveTab] = useState("home");
-    //const [isSubmitted, setIsSubmitted] = useState(false);
+    const [publishedSlug, setPublishedSlug] = useState<string | null>(null);
     const [showConfirmModal, setShowConfirmModal] = useState(false);
     const [showSuccessModal, setShowSuccessModal] = useState(false);
     const [showErrorModal, setShowErrorModal] = useState(false);
     const [errorMessages, setErrorMessages] = useState<string[]>([]);
 
-    useEffect(() => {
-        const checkSubmissionStatus = async () => {
-            if (!user) return;
-            const docRef = doc(db, "weddingApps", user.uid);
-            const snap = await getDoc(docRef);
-            if (snap.exists() && snap.data().zipGenerated) isSubmitted = true;
-        };
-        checkSubmissionStatus();
-    }, [user]);
-
-    const handleGenerateApp = async () => {
-        if (!user) return false;
+    // Publishing makes the site and the mobile app visible to guests. It no
+    // longer locks the form: couples can keep editing after they publish, and
+    // the mobile app reads the same document live.
+    const handlePublish = async (): Promise<string | null> => {
+        if (!user) return null;
 
         const errors = validateRequiredFields(form, setErrorMessages);
         if (errors.length > 0) {
             setShowErrorModal(true);
-            return false;
+            return null;
         }
 
-        try {
-            await saveFormToFirestore(user, form);
-            isSubmitted = true;
+        // Keep the wedding code the couple chose on "Getting Started"; only
+        // fall back to a generated one if they left it blank.
+        const slug = (form.websiteSlug || "").trim() ||
+            generateSlug(form.brideName, form.groomName, form.weddingDate);
 
-            const webSlug = generateSlug(form.brideName, form.groomName, form.weddingDate);
+        try {
+            const taken = await getDocs(query(
+                collection(db, "weddingApps"),
+                where("websiteSlug", "==", slug),
+                limit(2)
+            ));
+            if (taken.docs.some((d) => d.id !== user.uid)) {
+                setErrorMessages([`The wedding code "${slug}" is already in use. Please choose another one on Getting Started.`]);
+                setShowErrorModal(true);
+                return null;
+            }
+
+            const saved = await saveFormToFirestore(user, { ...form, websiteSlug: slug });
+            if (!saved) throw new Error("Saving the form failed");
 
             await setDoc(doc(db, "weddingApps", user.uid), {
-                isSubmitted: true,
-                zipGenerated: false, // TODO: remove zip-related fields later
-                websiteSlug: webSlug,
+                websiteSlug: slug,
+                isPublished: true,
                 formCompleted: true,
-                feedbackReceived: false,
-                published: false,
-                generatedAt: serverTimestamp(),
+                publishedAt: serverTimestamp(),
             }, { merge: true });
-
-            const latestSnap = await getDocs(query(
-                collection(db, "workRequests"),
-                orderBy("__name__", "desc"),
-                limit(1)
-            ));
-            const newId = latestSnap.empty ? 1 : parseInt(latestSnap.docs[0].id) + 1;
-
-            await setDoc(doc(db, "workRequests", newId.toString()), {
-                assignee: "Satya Vinjamuri",
-                userId: user.uid,
-                coupleName: `${form.brideName}&${form.groomName}`,
-                zipFileUrl: "", // TODO: remove zip-related fields later
-                authStatus: WorkStatus.Submitted,
-                feedback: "",
-                dateCreated: serverTimestamp(),
-                dateCompleted: null,
-            });
 
             await fetch('/api/send-alert', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ type: 'App Submission Request' })
+                body: JSON.stringify({ type: 'Wedding Published' })
             });
-            isSubmitted = true;
-            return true;
+            return slug;
         } catch (error) {
-            console.error("Error submitting app:", error);
-            return false;
+            console.error("Error publishing wedding:", error);
+            setErrorMessages(["Something went wrong while publishing. Please try again."]);
+            setShowErrorModal(true);
+            return null;
         }
     };
 
@@ -120,22 +102,18 @@ export default function Preview({ form, goBack, navigateToSection, isSubmitted }
     return (
         <div>
 
-            {isSubmitted ? (
-                <div className="mt-4 pb-6">
-                    <h2 className="text-2xl font-semibold text-pink-400">Thank you for your submission!</h2>
-                    <p className="mt-4 text-sm text-black font-bold italic bg-petal py-2 max-w-2xl">
-                        We will review your app and get back to you within 24 hours! Please be patient, you will be able to make more changes to your app after we review it!
+            <div className="pb-6">
+                <h2 className="text-2xl font-semibold text-pink-400">Preview of your Mobile View</h2>
+                {isPublished ? (
+                    <p className="mt-4 text-sm text-black font-bold italic bg-petal px-4 py-2 rounded-md border max-w-2xl">
+                        Your wedding is live. Changes you save here show up on your site and in the app right away.
                     </p>
-                </div>
-            ) : (
-
-                <div className="pb-6">
-                    <h2 className="text-2xl font-semibold text-pink-400">Preview of your Mobile View</h2>
+                ) : (
                     <p className="mt-4 text-sm text-red-500 font-bold italic bg-petal px-4 py-2 rounded-md border max-w-2xl">
-                        Please remember this is just a preview and not what your app will actually look like!
+                        This is a preview. Guests can&apos;t see your wedding until you publish it.
                     </p>
-                </div>
-            )}
+                )}
+            </div>
 
             <div className="flex flex-col lg:flex-row lg:items-center lg:justify-center gap-12">
                 <div className="relative shadow-2xl rounded-[40px] w-[300px] h-[600px] overflow-hidden scrollbar-hide border-[6px] border-gray-200 text-black" style={{ backgroundColor: form.selectedColor }}>
@@ -159,14 +137,12 @@ export default function Preview({ form, goBack, navigateToSection, isSubmitted }
 
                 <div className="flex flex-col items-center gap-4 pb-12">
 
-                    {!isSubmitted && (
-                        <div>
-                            <h2 className="text-2xl font-semibold text-black">{form.appName}</h2>
-                            <Button className="w-[200px] bg-pink-400 text-white font-bold" onClick={() => setShowConfirmModal(true)} disabled={isSubmitted || form?.zipGenerated}>
-                                Publish Site & Mobile
-                            </Button>
-                        </div>
-                    )}
+                    <div>
+                        <h2 className="text-2xl font-semibold text-black">{form.appName}</h2>
+                        <Button className="w-[200px] bg-pink-400 text-white font-bold" onClick={() => setShowConfirmModal(true)}>
+                            {isPublished ? "Save & Republish" : "Publish Site & Mobile"}
+                        </Button>
+                    </div>
                     <Button variant="outline" className="w-[200px] font-bold" onClick={goBack}>
                         Back
                     </Button>
@@ -178,8 +154,8 @@ export default function Preview({ form, goBack, navigateToSection, isSubmitted }
             <Dialog open={showConfirmModal} onOpenChange={setShowConfirmModal}>
                 <DialogContent className="bg-[#f5f5dc] text-black">
                     <DialogHeader>
-                        <DialogTitle>Are you sure?</DialogTitle>
-                        <DialogDescription>You won't be able to make changes after this step.</DialogDescription>
+                        <DialogTitle>Publish your wedding?</DialogTitle>
+                        <DialogDescription>Guests with your wedding code will be able to see your site and app. You can keep editing afterwards.</DialogDescription>
                     </DialogHeader>
                     <DialogFooter>
                         <Button variant="outline" onClick={() => setShowConfirmModal(false)}>Cancel</Button>
@@ -187,8 +163,11 @@ export default function Preview({ form, goBack, navigateToSection, isSubmitted }
                             variant="outline"
                             onClick={async () => {
                                 setShowConfirmModal(false);
-                                const success = await handleGenerateApp();
-                                if (success) setShowSuccessModal(true);
+                                const slug = await handlePublish();
+                                if (slug) {
+                                    setPublishedSlug(slug);
+                                    setShowSuccessModal(true);
+                                }
                             }}
                         >
                             Yes, Continue
@@ -200,9 +179,9 @@ export default function Preview({ form, goBack, navigateToSection, isSubmitted }
             <Dialog open={showSuccessModal} onOpenChange={setShowSuccessModal}>
                 <DialogContent className="bg-[#f5f5dc] text-black">
                     <DialogHeader>
-                        <DialogTitle>Thank you!</DialogTitle>
+                        <DialogTitle>Your wedding is published!</DialogTitle>
                         <DialogDescription>
-                            You will receive an email with instructions in the next 24 hours on how you can download your personal wedding mobile app.
+                            Share your wedding code <span className="font-bold">{publishedSlug}</span> with guests. They can open your site at /site/{publishedSlug} or enter the code in the mobile app.
                         </DialogDescription>
                     </DialogHeader>
                     <DialogFooter>
@@ -214,10 +193,10 @@ export default function Preview({ form, goBack, navigateToSection, isSubmitted }
             <Dialog open={showErrorModal} onOpenChange={setShowErrorModal}>
                 <DialogContent className="bg-[#f5f5dc] text-black">
                     <DialogHeader>
-                        <DialogTitle className="text-red-500 font-bold">Submission Error</DialogTitle>
+                        <DialogTitle className="text-red-500 font-bold">Can&apos;t publish yet</DialogTitle>
                     </DialogHeader>
                     <div className="text-sm text-black px-1 pb-2">
-                        These fields are required and must be filled before submission:
+                        Please fix the following before publishing:
                         <ul className="list-disc mt-2 ml-6 space-y-1">
                             {errorMessages.map((msg, index) => (
                                 <li

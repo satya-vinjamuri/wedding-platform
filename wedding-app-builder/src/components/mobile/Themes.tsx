@@ -80,7 +80,6 @@ const Themes: React.FC<Props> = ({ form, goNext, goBack, handleChange }) => {
                                         // handleChange("backgroundImage", file as unknown as string | boolean);
                                     }}
                                     className="text-black bg-white border font-seif rounded-md p-2"
-                                    disabled={form.isSubmitted}
                                 />
                             </div>
 
@@ -93,7 +92,6 @@ const Themes: React.FC<Props> = ({ form, goNext, goBack, handleChange }) => {
                                         // handleChange("backgroundImage", generatedImageUrl);
                                     }}
                                     className="bg-white text-black px-4 py-2 rounded-md hover:brightness-110"
-                                    disabled={form.isSubmitted}
                                 >
                                     Generate AI Background
                                 </Button>
@@ -129,7 +127,6 @@ const Themes: React.FC<Props> = ({ form, goNext, goBack, handleChange }) => {
                                             : "border-gray-300 hover:border-mauve"
                                     )}
                                     onClick={() => handleChange("selectedFont", font)}
-                                    disabled={form.isSubmitted}
                                 >
                                     <span className={font === "Script" ? "italic" : ""}>{font}</span>
                                 </Button>
@@ -147,7 +144,6 @@ const Themes: React.FC<Props> = ({ form, goNext, goBack, handleChange }) => {
                                     )}
                                     style={{ backgroundColor: color }}
                                     onClick={() => handleChange("selectedFontColor", color)}
-                                    disabled={form.isSubmitted}
                                 />
                             ))}
                         </div>
@@ -168,7 +164,6 @@ const Themes: React.FC<Props> = ({ form, goNext, goBack, handleChange }) => {
                                     )}
                                     style={{ backgroundColor: color }}
                                     onClick={() => handleChange("selectedColor", color)}
-                                    disabled={form.isSubmitted}
                                 />
                             ))}
                         </div>
@@ -186,7 +181,6 @@ const Themes: React.FC<Props> = ({ form, goNext, goBack, handleChange }) => {
                                         handleChange("selectedColor", bg);
                                         handleChange("selectedFontColor", font);
                                     }}
-                                    disabled={form.isSubmitted}
                                 >
                                     {name}
                                 </Button>

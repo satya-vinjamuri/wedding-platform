@@ -27,7 +27,6 @@ const storyTitleOptions = [
 ];
 
 const OurStory: React.FC<OurStoryProps> = ({ form, setForm }) => {
-    const isSubmitted = form.isSubmitted || form?.zipGenerated;
 
     const handleAddSection = () => {
         setForm((prev) => ({
@@ -76,7 +75,6 @@ const OurStory: React.FC<OurStoryProps> = ({ form, setForm }) => {
             <Button
                 onClick={handleAddSection}
                 className="bg-pink-400 text-white font-bold"
-                disabled={isSubmitted}
             >
                 + Add Story Section
             </Button>
@@ -87,15 +85,13 @@ const OurStory: React.FC<OurStoryProps> = ({ form, setForm }) => {
                         key={idx}
                         className="p-4 border border-pink-200 rounded-lg relative bg-white text-black space-y-3"
                     >
-                        {!isSubmitted && (
-                            <Button
-                                onClick={() => handleRemoveSection(idx)}
-                                className="absolute top-1 right-1 text-red-500 hover:text-red-700 bg-white rounded-full"
-                                style={{ padding: "2px", zIndex: 10 }}
-                            >
-                                <X size={16} />
-                            </Button>
-                        )}
+                        <Button
+                            onClick={() => handleRemoveSection(idx)}
+                            className="absolute top-1 right-1 text-red-500 hover:text-red-700 bg-white rounded-full"
+                            style={{ padding: "2px", zIndex: 10 }}
+                        >
+                            <X size={16} />
+                        </Button>
 
                         <Label className="text-black font-semibold">Section Title</Label>
                         <select
@@ -103,7 +99,6 @@ const OurStory: React.FC<OurStoryProps> = ({ form, setForm }) => {
                             onChange={(e) =>
                                 handleSectionChange(idx, "title", e.target.value)
                             }
-                            disabled={isSubmitted}
                             className="bg-[#FFF5F7] border border-pink-300 rounded px-3 py-2 text-black w-full"
                         >
                             {storyTitleOptions.map((title) => (
@@ -121,7 +116,6 @@ const OurStory: React.FC<OurStoryProps> = ({ form, setForm }) => {
                                 handleSectionChange(idx, "paragraph", e.target.value)
                             }
                             placeholder={`Paragraph ${idx + 1}`}
-                            disabled={isSubmitted}
                         />
 
                         <div>
@@ -133,7 +127,6 @@ const OurStory: React.FC<OurStoryProps> = ({ form, setForm }) => {
                                     handleImageChange(idx, e.target.files?.[0] || null)
                                 }
                                 className="bg-beige text-black border border-pink-300"
-                                disabled={isSubmitted}
                             />
 
                             {(section.image || section.imageUrl) && (

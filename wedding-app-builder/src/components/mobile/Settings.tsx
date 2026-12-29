@@ -28,7 +28,6 @@ type Props = {
 };
 
 const Settings: React.FC<Props> = ({ form, handleChange, goNext, goBack }) => {
-    const isSubmitted = form.isSubmitted;
     if (!form.enableSettings) return null;
 
     const updateFAQ = (index: number, field: keyof FAQItem, value: string) => {
@@ -74,22 +73,19 @@ const Settings: React.FC<Props> = ({ form, handleChange, goNext, goBack }) => {
                 {(form.faqs || []).map((faq, index) => (
                     <div key={index} className="relative p-4 rounded-md border border-mauve bg-petal mb-4 space-y-2">
 
-                        {!isSubmitted && (
-                            <Button
-                                onClick={() => removeFAQ(index)}
-                                className="absolute top-1 left-1 text-red-500 hover:text-red-700"
-                                aria-label="Remove FAQ"
-                            >
-                                <X size={16} />
-                            </Button>
-                        )}
+                        <Button
+                            onClick={() => removeFAQ(index)}
+                            className="absolute top-1 left-1 text-red-500 hover:text-red-700"
+                            aria-label="Remove FAQ"
+                        >
+                            <X size={16} />
+                        </Button>
                         <br />
                         <div className="space-y-2">
 
                             <select
                                 value={faq.question}
                                 onChange={(e) => updateFAQ(index, "question", e.target.value)}
-                                disabled={isSubmitted || form?.zipGenerated}
                                 className="bg-white text-cocoa border border-mauve px-3 py-2 rounded w-full"
                             >
                                 <option value="">Select a common question</option>
@@ -108,7 +104,6 @@ const Settings: React.FC<Props> = ({ form, handleChange, goNext, goBack }) => {
                                     value={faq.customQuestion || ""}
                                     onChange={(e) => updateFAQ(index, "customQuestion", e.target.value)}
                                     className="bg-white text-cocoa border border-mauve w-full"
-                                    disabled={isSubmitted || form?.zipGenerated}
                                 />
                             )}
                         </div>
@@ -118,16 +113,13 @@ const Settings: React.FC<Props> = ({ form, handleChange, goNext, goBack }) => {
                             value={faq.answer}
                             onChange={(e) => updateFAQ(index, "answer", e.target.value)}
                             className="bg-white text-cocoa border border-mauve"
-                            disabled={isSubmitted || form?.zipGenerated}
                         />
 
                     </div>
                 ))}
-                {!isSubmitted && (
-                    <Button type="button" className="bg-pink-400 text-white font-bold" onClick={addFAQ}>
-                        + Add FAQ
-                    </Button>
-                )}
+                <Button type="button" className="bg-pink-400 text-white font-bold" onClick={addFAQ}>
+                    + Add FAQ
+                </Button>
             </div>
 
             <div>
@@ -140,7 +132,6 @@ const Settings: React.FC<Props> = ({ form, handleChange, goNext, goBack }) => {
                             value={contact.name}
                             onChange={(e) => updateContact(index, "name", e.target.value)}
                             className="bg-white text-cocoa border border-mauve"
-                            disabled={isSubmitted || form?.zipGenerated}
                         />
                         <Input
                             type="text"
@@ -148,24 +139,19 @@ const Settings: React.FC<Props> = ({ form, handleChange, goNext, goBack }) => {
                             value={contact.phone}
                             onChange={(e) => updateContact(index, "phone", e.target.value)}
                             className="bg-white text-cocoa border border-mauve"
-                            disabled={isSubmitted || form?.zipGenerated}
                         />
-                        {!isSubmitted && (
-                            <button
-                                onClick={() => removeContact(index)}
-                                className="absolute top-2 right-2 text-red-500 hover:text-red-700"
-                                aria-label="Remove contact"
-                            >
-                                <X size={16} />
-                            </button>
-                        )}
+                        <button
+                            onClick={() => removeContact(index)}
+                            className="absolute top-2 right-2 text-red-500 hover:text-red-700"
+                            aria-label="Remove contact"
+                        >
+                            <X size={16} />
+                        </button>
                     </div>
                 ))}
-                {!isSubmitted && (
-                    <Button type="button" className="bg-pink-400 text-white font-bold" onClick={addContact}>
-                        + Add Contact
-                    </Button>
-                )}
+                <Button type="button" className="bg-pink-400 text-white font-bold" onClick={addContact}>
+                    + Add Contact
+                </Button>
             </div>
 
             <div className="flex flex-wrap gap-8">
@@ -186,7 +172,6 @@ const Settings: React.FC<Props> = ({ form, handleChange, goNext, goBack }) => {
                             checked={form.enablePassword || false}
                             onChange={(e) => handleChange("enablePassword", e.target.checked)}
                             className="w-4 h-4"
-                            disabled={isSubmitted || form?.zipGenerated}
                         />
                         <label htmlFor="enablePassword" className="text-cocoa">
                             Enable password for app access
@@ -202,7 +187,6 @@ const Settings: React.FC<Props> = ({ form, handleChange, goNext, goBack }) => {
                                 value={form.appPassword || ""}
                                 onChange={(e) => handleChange("appPassword", e.target.value)}
                                 className="mt-1 bg-white text-cocoa border border-mauve"
-                                disabled={isSubmitted || form?.zipGenerated}
                             />
                         </div>
                     )}
@@ -225,7 +209,6 @@ const Settings: React.FC<Props> = ({ form, handleChange, goNext, goBack }) => {
                             checked={form.enableAdminPassword || false}
                             onChange={(e) => handleChange("enableAdminPassword", e.target.checked)}
                             className="w-4 h-4"
-                            disabled={isSubmitted || form?.zipGenerated}
                         />
                         <label htmlFor="enableAdminPassword" className="text-cocoa">
                             Enable password for administrator access
@@ -241,7 +224,6 @@ const Settings: React.FC<Props> = ({ form, handleChange, goNext, goBack }) => {
                                 value={form.adminAppPassword || ""}
                                 onChange={(e) => handleChange("adminAppPassword", e.target.value)}
                                 className="mt-1 bg-white text-cocoa border border-mauve"
-                                disabled={isSubmitted || form?.zipGenerated}
                             />
                         </div>
                     )}
@@ -343,13 +325,13 @@ export default Settings;
 //                             placeholder="Question"
 //                             value={faq.question}
 //                             onChange={(e) => updateFAQ(index, "question", e.target.value)}
-//                             disabled={isSubmitted || form?.zipGenerated}
+//
 //                         />
 //                         <Textarea
 //                             placeholder="Answer"
 //                             value={faq.answer}
 //                             onChange={(e) => updateFAQ(index, "answer", e.target.value)}
-//                             disabled={isSubmitted || form?.zipGenerated}
+//
 //                         />
 //                         {!isSubmitted && (
 //                             <Button
@@ -379,14 +361,14 @@ export default Settings;
 //                             placeholder="Name"
 //                             value={contact.name}
 //                             onChange={(e) => updateContact(index, "name", e.target.value)}
-//                             disabled={isSubmitted || form?.zipGenerated}
+//
 //                         />
 //                         <Input
 //                             type="text"
 //                             placeholder="Phone Number"
 //                             value={contact.phone}
 //                             onChange={(e) => updateContact(index, "phone", e.target.value)}
-//                             disabled={isSubmitted || form?.zipGenerated}
+//
 //                         />
 //                         {!isSubmitted && (
 //                             <Button
@@ -425,7 +407,7 @@ export default Settings;
 //                             checked={form.enablePassword || false}
 //                             onChange={(e) => handleChange("enablePassword", e.target.checked)}
 //                             className="w-4 h-4"
-//                             disabled={isSubmitted || form?.zipGenerated}
+//
 //                         />
 //                         <label htmlFor="enablePassword" className="text-white-500">
 //                             Enable password for app access
@@ -441,7 +423,7 @@ export default Settings;
 //                                 value={form.appPassword || ""}
 //                                 onChange={(e) => handleChange("appPassword", e.target.value)}
 //                                 className="mt-1"
-//                                 disabled={isSubmitted || form?.zipGenerated}
+//
 //                             />
 //                         </div>
 //                     )}
@@ -464,7 +446,7 @@ export default Settings;
 //                             checked={form.enableAdminPassword || false}
 //                             onChange={(e) => handleChange("enableAdminPassword", e.target.checked)}
 //                             className="w-4 h-4"
-//                             disabled={isSubmitted || form?.zipGenerated}
+//
 //                         />
 //                         <label htmlFor="enableAdminPassword" className="text-white-500">
 //                             Enable password for administrator access
@@ -480,7 +462,7 @@ export default Settings;
 //                                 value={form.adminAppPassword || ""}
 //                                 onChange={(e) => handleChange("adminAppPassword", e.target.value)}
 //                                 className="mt-1"
-//                                 disabled={isSubmitted || form?.zipGenerated}
+//
 //                             />
 //                         </div>
 //                     )}

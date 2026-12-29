@@ -107,9 +107,12 @@ export interface FormState {
     rsvpDeadline?: string;
     registries: { label: string; url: string }[];
 
-    // Submission State
+    // Publishing
+    // isSubmitted / zipGenerated are left over from the per-couple app build
+    // flow. They no longer lock editing; isPublished controls guest visibility.
     isSubmitted: boolean;
     zipGenerated?: boolean;
+    isPublished?: boolean;
     websiteSlug?: string;
 }
 

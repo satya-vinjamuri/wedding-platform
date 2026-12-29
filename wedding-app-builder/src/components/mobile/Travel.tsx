@@ -14,7 +14,6 @@ interface TravelProps {
 }
 
 const Travel: React.FC<TravelProps> = ({ form, setForm, goNext, goBack }) => {
-    const isSubmitted = form.isSubmitted;
     const [hotels, setHotels] = useState<string[]>(form.hotelDetails || [""]);
     const [venues, setVenues] = useState<string[]>(form.venueDetails || [""]);
 
@@ -66,20 +65,17 @@ const Travel: React.FC<TravelProps> = ({ form, setForm, goNext, goBack }) => {
                             onChange={(e) => handleVenueChange(idx, e.target.value)}
                             placeholder={`Venue ${idx + 1}`}
                             className="w-full bg-petal text-cocoa border border-pink-300 pr-10"
-                            disabled={isSubmitted || form?.zipGenerated}
                         />
-                        {!isSubmitted && (
-                            <button
-                                onClick={() => handleRemoveVenue(idx)}
-                                className="absolute top-2 right-2 text-red-500 hover:text-red-700"
-                                aria-label="Remove venue"
-                            >
-                                <X size={16} />
-                            </button>
-                        )}
+                        <button
+                            onClick={() => handleRemoveVenue(idx)}
+                            className="absolute top-2 right-2 text-red-500 hover:text-red-700"
+                            aria-label="Remove venue"
+                        >
+                            <X size={16} />
+                        </button>
                     </div>
                 ))}
-                <Button onClick={handleAddVenue} className="bg-pink-400 text-white font-bold" disabled={isSubmitted || form?.zipGenerated}>
+                <Button onClick={handleAddVenue} className="bg-pink-400 text-white font-bold">
                     + Add Venue
                 </Button>
             </div>
@@ -93,20 +89,17 @@ const Travel: React.FC<TravelProps> = ({ form, setForm, goNext, goBack }) => {
                             onChange={(e) => handleHotelChange(idx, e.target.value)}
                             placeholder={`Hotel ${idx + 1}`}
                             className="w-full bg-petal text-cocoa border border-pink-300 pr-10"
-                            disabled={isSubmitted || form?.zipGenerated}
                         />
-                        {!isSubmitted && (
-                            <button
-                                onClick={() => handleRemoveHotel(idx)}
-                                className="absolute top-2 right-2 text-red-500 hover:text-red-700"
-                                aria-label="Remove hotel"
-                            >
-                                <X size={16} />
-                            </button>
-                        )}
+                        <button
+                            onClick={() => handleRemoveHotel(idx)}
+                            className="absolute top-2 right-2 text-red-500 hover:text-red-700"
+                            aria-label="Remove hotel"
+                        >
+                            <X size={16} />
+                        </button>
                     </div>
                 ))}
-                <Button onClick={handleAddHotel} className="bg-pink-400 text-white font-bold" disabled={isSubmitted || form?.zipGenerated}>
+                <Button onClick={handleAddHotel} className="bg-pink-400 text-white font-bold">
                     + Add Hotel
                 </Button>
             </div >

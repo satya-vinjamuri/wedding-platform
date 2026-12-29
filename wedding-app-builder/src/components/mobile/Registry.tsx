@@ -57,7 +57,6 @@ export default function Registry({ form, setForm, goNext, goBack }: RegistryProp
                         onChange={(e) => setLabel(e.target.value)}
                         className="bg-beige text-black border border-pink-300"
                         placeholder="Enter Registry Provider"
-                        disabled={form.isSubmitted}
                     />
                 </div>
 
@@ -76,7 +75,6 @@ export default function Registry({ form, setForm, goNext, goBack }: RegistryProp
                         onChange={(e) => setUrl(e.target.value)}
                         className="bg-beige text-black border border-pink-300"
                         placeholder="Enter URL"
-                        disabled={form.isSubmitted}
                     />
                 </div>
 

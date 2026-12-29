@@ -5,7 +5,6 @@ import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 
 export default function RSVPAndGallery({ form, handleChange, goNext, goBack }: any) {
-    const isSubmitted = form.isSubmitted;
     return (
         <div className="max-w-xxl space-y-4">
             <h2 className="text-2xl font-semibold text-pink-400">Gallery</h2>
@@ -25,7 +24,6 @@ export default function RSVPAndGallery({ form, handleChange, goNext, goBack }: a
                         value={form.galleryDriveUrl}
                         onChange={(e) => handleChange("galleryDriveUrl", e.target.value)}
                         className="w-full bg-beige text-black border border-pink-300 px-4 py-2"
-                        disabled={isSubmitted || form?.zipGenerated}
                     />
                 </div>
             )}

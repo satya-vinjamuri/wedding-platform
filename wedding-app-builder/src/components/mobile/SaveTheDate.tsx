@@ -48,7 +48,6 @@ const SaveTheDate: React.FC<SaveTheDateProps> = ({
     handleChange,
 }) => {
     const [isMobile, setIsMobile] = useState(false);
-    const isSubmitted = form.isSubmitted;
     const [showTooltip, setShowTooltip] = useState(false);
     useEffect(() => {
         if (!showTooltip) return;
@@ -91,7 +90,6 @@ const SaveTheDate: React.FC<SaveTheDateProps> = ({
                             accept="image/*"
                             onChange={(e) => handleImageChange(e.target.files?.[0] || null)}
                             className="bg-beige text-black border border-pink-300 w-full"
-                            disabled={isSubmitted || form?.zipGenerated}
                         />
                         {(form.saveTheDateImage || form.saveTheDateImageUrl) && (
                             <div className="mt-4">
@@ -132,7 +130,6 @@ const SaveTheDate: React.FC<SaveTheDateProps> = ({
                                             : "bg-transparent text-black border-[#6B5A7A] hover:border-white"
                                             }`}
                                         onClick={() => handleToggle(field)}
-                                        disabled={isSubmitted || form?.zipGenerated}
                                     >
                                         {label}
                                     </Button>

@@ -58,7 +58,6 @@ const ModalCard = ({ member }: any) => (
 );
 
 const WeddingParty: React.FC<WeddingProps> = ({ form, setForm, goNext, goBack }) => {
-    const isSubmitted = form.isSubmitted;
     const [openModalIndex, setOpenModalIndex] = useState<{ side: Side; index: number } | null>(null);
     const [selectSideOpen, setSelectSideOpen] = useState(false);
     const [originallyEmptyMemberIndex, setOriginallyEmptyMemberIndex] = useState<{ side: Side; index: number } | null>(null);
@@ -149,29 +148,26 @@ const WeddingParty: React.FC<WeddingProps> = ({ form, setForm, goNext, goBack })
                                         onClick={() => setOpenModalIndex({ side, index })}
                                     >
                                         <ModalCard member={member} />
-                                        {!isSubmitted && (
-                                            <button
-                                                onClick={(e) => {
-                                                    e.stopPropagation();
-                                                    removeMember(side, index);
-                                                }}
-                                                className="absolute top-2 right-2 text-red-500 hover:text-red-700"
-                                            >
-                                                <Trash2 size={18} />
-                                            </button>
-                                        )}
+                                        <button
+                                            onClick={(e) => {
+                                                e.stopPropagation();
+                                                removeMember(side, index);
+                                            }}
+                                            className="absolute top-2 right-2 text-red-500 hover:text-red-700"
+                                        >
+                                            <Trash2 size={18} />
+                                        </button>
                                     </div>
                                 </DialogTrigger>
                                 <DialogContent className="space-y-4 max-w-xl bg-[#FFF5F7] text-black shadow-xl border border-gray-300 rounded-xl">
                                     <DialogTitle className="text-lg font-bold text-center">Add Wedding Party Member</DialogTitle>
                                     <div className="space-y-3">
                                         <Label>Name</Label>
-                                        <Input value={member.name} onChange={(e) => updateMember(side, index, "name", e.target.value)} disabled={isSubmitted || form?.zipGenerated} />
+                                        <Input value={member.name} onChange={(e) => updateMember(side, index, "name", e.target.value)} />
                                         <Label>Role</Label>
                                         <select
                                             value={member.role}
                                             onChange={(e) => updateMember(side, index, "role", e.target.value)}
-                                            disabled={isSubmitted || form?.zipGenerated}
                                             className="w-full bg-[#FFF5F7] border border-gray-300 rounded px-3 py-2 text-sm text-black"
                                         >
                                             <option value="">Select a role</option>
@@ -186,19 +182,18 @@ const WeddingParty: React.FC<WeddingProps> = ({ form, setForm, goNext, goBack })
                                             ))}
                                         </select>
                                         <Label>Relation</Label>
-                                        <Input value={member.relation} onChange={(e) => updateMember(side, index, "relation", e.target.value)} disabled={isSubmitted || form?.zipGenerated} />
+                                        <Input value={member.relation} onChange={(e) => updateMember(side, index, "relation", e.target.value)} />
                                         <Label>Photo</Label>
                                         <Input
                                             type="file"
                                             accept="image/*"
                                             onChange={(e) => updateMember(side, index, "image", e.target.files?.[0] || null)}
-                                            disabled={isSubmitted || form?.zipGenerated}
                                         />
                                         <div className="flex gap-2 pt-2 flex-wrap">
-                                            <Button onClick={() => setOpenModalIndex(null)} className="bg-pink-400 text-white text-xs font-bold hover:bg-pink-500" disabled={isSubmitted || form?.zipGenerated}>
+                                            <Button onClick={() => setOpenModalIndex(null)} className="bg-pink-400 text-white text-xs font-bold hover:bg-pink-500">
                                                 Done
                                             </Button>
-                                            <Button onClick={() => { setOpenModalIndex(null); addMember(side); }} className="bg-green-500 text-white text-xs font-bold hover:bg-green-600" disabled={isSubmitted || form?.zipGenerated}>
+                                            <Button onClick={() => { setOpenModalIndex(null); addMember(side); }} className="bg-green-500 text-white text-xs font-bold hover:bg-green-600">
                                                 Add Another
                                             </Button>
                                         </div>
@@ -219,7 +214,7 @@ const WeddingParty: React.FC<WeddingProps> = ({ form, setForm, goNext, goBack })
             <div className="flex justify-start gap-4">
                 <Dialog open={selectSideOpen} onOpenChange={setSelectSideOpen}>
                     <DialogTrigger asChild>
-                        <Button className="bg-pink-400 text-white font-bold" disabled={isSubmitted || form?.zipGenerated}>+ Add</Button>
+                        <Button className="bg-pink-400 text-white font-bold">+ Add</Button>
                     </DialogTrigger>
                     <DialogContent className="space-y-4 max-w-xl bg-[#FFF5F7] text-black shadow-xl border border-gray-300 rounded-xl">
                         <DialogTitle>Select a Side</DialogTitle>

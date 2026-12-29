@@ -17,11 +17,8 @@ import { signOut } from "firebase/auth";
 import { auth, db } from "@/lib/firebaseConfig";
 import { useAuth } from "@/context/AuthContext";
 import { saveFormToFirestore } from "@/lib/saveFormToFirestore";
-import { doc, getDoc, updateDoc } from "firebase/firestore";
+import { doc, getDoc } from "firebase/firestore";
 import Registry from "./Registry";
-import Image from "next/image";
-import { ChevronLeft, ChevronRight } from "lucide-react";
-import { motion } from "framer-motion";
 import CalendarPage from "@/components/utilities/Calendar";
 import { requiredScreens, screenToggles, getSidebarItems } from "@/types/ScreenTypes";
 import { toast } from "react-toastify";
@@ -31,13 +28,9 @@ export default function Home() {
     const [step, setStep] = useState(0);
     const router = useRouter();
     const { user } = useAuth();
-    const [isSubmitted, setIsSubmitted] = useState(false);
     const [isMobile, setIsMobile] = useState(false);
     const [sidebarOpen, setSidebarOpen] = useState(false);
     const [showTooltip, setShowTooltip] = useState(false);
-    const [showTutorial, setShowTutorial] = useState(false);
-    const [tutorialIndex, setTutorialIndex] = useState(0);
-    const tutorialImages = ["/tutorial/step1.png", "/tutorial/step2.png", "/tutorial/step3.png", "/tutorial/step4.png"];
 
 
     const [form, setForm] = useState<FormState>(defaultFormState);
@@ -55,59 +48,20 @@ export default function Home() {
             if (!user) return;
 
             try {
-                // 1. Fetch form data from weddingApps
                 const appRef = doc(db, "weddingApps", user.uid);
                 const appSnap = await getDoc(appRef);
                 if (appSnap.exists()) {
                     const data = appSnap.data();
                     setForm(prev => ({ ...prev, ...data }));
-                    if (data?.zipGenerated || data.isSubmitted) setIsSubmitted(true);
                 }
 
-                // 2. Fetch user metadata from users collection
-                const userRef = doc(db, "users", user.uid);
-                const userSnap = await getDoc(userRef);
-                if (userSnap.exists()) {
-                    const userData = userSnap.data();
-                    const createdAt = userData.createdAt?.toDate?.() || new Date(userData.createdAt);
-                    const today = new Date();
-
-                    if (
-                        createdAt.getFullYear() === today.getFullYear() &&
-                        createdAt.getMonth() === today.getMonth() &&
-                        createdAt.getDate() === today.getDate() &&
-                        !userData.watchedTutorial
-                    ) {
-                        setShowTutorial(true);
-                    }
-                }
-            } catch (err) {
-                console.error("Failed to load form or user data:", err);
-            }
-        };
-
-        fetchSavedForm();
-    }, [user]);
-
-
-    useEffect(() => {
-        const fetchSavedForm = async () => {
-            if (!user) return;
-            try {
-                const docRef = doc(db, "weddingApps", user.uid);
-                const snapshot = await getDoc(docRef);
-                if (snapshot.exists()) {
-                    const data = snapshot.data();
-                    setForm(prev => ({ ...prev, ...data }));
-                    if (data.isSubmitted) setIsSubmitted(true);
-                }
             } catch (err) {
                 console.error("Failed to load form:", err);
             }
         };
+
         fetchSavedForm();
     }, [user]);
-
 
 
     useEffect(() => {
@@ -117,38 +71,12 @@ export default function Home() {
         return () => window.removeEventListener("resize", handleResize);
     }, []);
 
-    // useEffect(() => {
-    //     if (!user) return;
-
-    //     const shouldSave = () => {
-    //         // Check that at least some essential fields are filled
-    //         return (
-    //             form.brideName.trim() !== "" ||
-    //             form.groomName.trim() !== "" ||
-    //             form.weddingDate.trim() !== "" ||
-    //             form.appName.trim() !== ""
-    //         );
-    //     };
-
-    //     const interval = setInterval(() => {
-    //         if (
-    //             shouldSave() &&
-    //             !form.isSubmitted
-    //         ) {
-    //             saveFormToFirestore(user, form).catch(console.error);
-    //         }
-    //     }, 5 * 60 * 1000);
-
-    //     return () => clearInterval(interval);
-    // }, [user, form]);
-
-
     const handleChange = (field: string, value: string | boolean) => {
-        if (!isSubmitted) setForm(prev => ({ ...prev, [field]: value }));
+        setForm(prev => ({ ...prev, [field]: value }));
     };
 
     const handleLogout = async () => {
-        if (!form.isSubmitted) handleSave();
+        await handleSave();
         router.push("/");
         await signOut(auth);
     };
@@ -168,28 +96,9 @@ export default function Home() {
     const goBack = () => setStep(prev => Math.max(prev - 1, 0));
 
     const handleToggle = (field: keyof FormState) => {
-        if (isSubmitted) return;
         setForm(prev => ({ ...prev, [field]: !prev[field] }));
     };
 
-    const handleNextTutorial = () => setTutorialIndex((prev) => Math.min(prev + 1, tutorialImages.length - 1));
-    const handlePrevTutorial = () => setTutorialIndex((prev) => Math.max(prev - 1, 0));
-
-    const tutorialWatched = async () => {
-        setShowTutorial(false);
-        if (!user) return;
-        console.log(user);
-        try {
-            const userRef = doc(db, "users", user.uid);
-            await updateDoc(userRef, {
-                watchedTutorial: true,
-            });
-        } catch (error) {
-            console.error("Failed to update tutorial status:", error);
-        }
-    };
-
-    console.log(form);
     return (
         <main className="min-h-screen bg-[#FFF5F7] text-[#4B2E2E] flex flex-col lg:flex-row">
             <div className="pb-10">
@@ -233,11 +142,10 @@ export default function Home() {
                             variant="outline"
                             className="text-black border border-gray-500 hover:bg-gray-100 text-sm font-bold"
                             onClick={handleSave}
-                            disabled={form.isSubmitted}
                         >
                             Save Details
                         </Button>
-                        {form.isSubmitted && (
+                        {form.isPublished && form.websiteSlug && (
                             <Button
                                 variant="outline"
                                 className="text-black border border-gray-500 hover:bg-gray-100 text-sm font-bold"
@@ -290,66 +198,6 @@ export default function Home() {
 
             <section className="flex-1 px-4 sm:px-6 md:px-8 pt-10 lg:pt-10 ">
 
-                {/* {showTutorial && (
-                    <div className="fixed z-50 inset-0 bg-gray-800 bg-opacity-70 flex items-center justify-center p-4">
-                        <motion.div
-                            initial={{ opacity: 0, scale: 0.95 }}
-                            animate={{ opacity: 1, scale: 1 }}
-                            transition={{ duration: 0.3, ease: "easeOut" }}
-                            className="bg-white w-full max-w-2xl p-10 rounded-2xl shadow-2xl text-black relative"
-                        >
-
-                            <Button
-                                onClick={tutorialWatched}
-                                className="absolute top-3 right-3 text-gray-500 hover:text-gray-800"
-                            >
-                                ✕
-                            </Button>
-
-                            <h2 className="text-xl font-bold mb-4 text-center">Tutorial</h2>
-
-                            <div className="mb-4">
-                                {tutorialIndex === 0 ? (
-                                    <video
-                                        controls
-                                        width="100%"
-                                        className="rounded-lg"
-                                        src="/tutorials/Tutorial1.mp4"
-                                    />
-                                ) : (
-                                    <Image
-                                        src={tutorialImages[tutorialIndex]}
-                                        alt={`Step ${tutorialIndex + 1}`}
-                                        width={300}
-                                        height={600}
-                                        className="rounded-xl mx-auto"
-                                    />
-                                )}
-                            </div>
-
-                            <div className="flex justify-center items-center gap-3">
-                                <Button
-                                    size="icon"
-                                    onClick={handlePrevTutorial}
-                                    disabled={tutorialIndex === 0}
-                                >
-                                    <ChevronLeft />
-                                </Button>
-                                <Button
-                                    size="icon"
-                                    onClick={handleNextTutorial}
-                                    disabled={tutorialIndex === tutorialImages.length - 1}
-                                >
-                                    <ChevronRight />
-                                </Button>
-                                <Button variant="destructive" onClick={tutorialWatched}>
-                                    Close
-                                </Button>
-                            </div>
-                        </motion.div>
-                    </div>
-                )} */}
-
                 {sidebarItems[step]?.key === "appInfo" && (
                     <div className="flex flex-col lg:flex-row gap-10 items-start w-full">
                         {/* Left Column: Couple Name + Calendar */}
@@ -358,23 +206,21 @@ export default function Home() {
                             <div className="flex flex-col md:flex-row gap-6">
                                 {/* Bride */}
                                 <div className="flex-1">
-                                    <Label className="text-black font-bold text-lg block mb-2">Bride's Name</Label>
+                                    <Label className="text-black font-bold text-lg block mb-2">Bride&apos;s Name</Label>
                                     <Input
                                         required
                                         className="w-full max-w-md bg-beige text-black border border-pink-300 px-4 py-2" value={form.brideName}
                                         onChange={(e) => handleChange("brideName", e.target.value)}
-                                        disabled={isSubmitted || form?.zipGenerated}
                                     />
                                 </div>
 
                                 {/* Groom */}
                                 <div className="flex-1">
-                                    <Label className="text-black font-bold text-lg block mb-2">Groom's Name</Label>
+                                    <Label className="text-black font-bold text-lg block mb-2">Groom&apos;s Name</Label>
                                     <Input
                                         required
                                         className="w-full max-w-md bg-beige text-black border border-pink-300 px-4 py-2" value={form.groomName}
                                         onChange={(e) => handleChange("groomName", e.target.value)}
-                                        disabled={isSubmitted || form?.zipGenerated}
                                     />
                                 </div>
                             </div>
@@ -406,7 +252,6 @@ export default function Home() {
                                 className="w-full max-w-md bg-beige text-black border border-pink-300 px-4 py-2"
                                 value={form.websiteSlug}
                                 onChange={(e) => handleChange("websiteSlug", e.target.value)}
-                                disabled={isSubmitted || form?.zipGenerated}
                             />
 
                             <div className="font-bold text-lg pb-6 pt-6">
@@ -439,7 +284,6 @@ export default function Home() {
                                             type="checkbox"
                                             checked={!!form[field]}
                                             onChange={() => handleToggle(field)}
-                                            disabled={isSubmitted || form?.zipGenerated}
                                             className="form-checkbox h-5 w-5 text-pink-500"
                                         />
                                         {label}
@@ -479,7 +323,7 @@ export default function Home() {
                     <Themes form={form} handleChange={handleChange} goNext={goNext} goBack={goBack} />
                 )}
                 {sidebarItems[step]?.key === "preview" && (
-                    <Preview form={form} goBack={goBack} isSubmitted={form.isSubmitted} navigateToSection={(key) => {
+                    <Preview form={form} goBack={goBack} isPublished={!!form.isPublished} navigateToSection={(key) => {
                         const index = sidebarItems.findIndex((item) => item.key === key);
                         if (index !== -1) setStep(index);
                     }}
