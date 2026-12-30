@@ -1,3 +1,4 @@
+import type { RsvpSettings } from "@/lib/rsvpTypes";
 export interface Notification {
     id: string;
     title: string;
@@ -105,6 +106,8 @@ export interface FormState {
     notifications?: Notification[], // <- Add this    
     enablePlannerUpdates: boolean;
     rsvpDeadline?: string;
+    /** Meals, plus-ones per event, the small-wedding note and the deadline lock. */
+    rsvpSettings?: RsvpSettings;
     registries: { label: string; url: string }[];
 
     // Publishing
