@@ -1,16 +1,18 @@
 /* eslint-disable @next/next/no-img-element -- photos are Firebase Storage URLs */
 "use client";
 
-// The published wedding site: one page in the couple's colours and typeface,
-// with a section for everything they filled in on the dashboard.
+// The published wedding site, in the couple's colours and typeface. Home is
+// just the welcome (names, date, photo); story, schedule, RSVP and the rest
+// each have their own page, reached from the menu.
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { CalendarPlus, ExternalLink, Mail, MapPin, Phone, Shirt } from "lucide-react";
 import { format, parseISO, isValid, differenceInCalendarDays } from "date-fns";
 import type { PublicWedding } from "@/lib/publicWedding";
 import type { SiteTheme } from "@/lib/theme";
 import type { EventDetails } from "@/types/FormState";
+import { sitePages, sitePath, type SitePageId } from "@/lib/sitePages";
 import { faqQuestion } from "@/lib/faq";
 import WeddingParty from "./WeddingParty";
 import RSVP from "./RSVP";
@@ -101,13 +103,13 @@ function DaysToGo({ date }: { date: string }) {
 
 function Section({ id, eyebrow, title, children, font }: { id: string; eyebrow: string; title: string; children: React.ReactNode; font: string }) {
     return (
-        <section id={id} className="scroll-mt-20 px-5 py-16 sm:py-20">
+        <section id={id} className="px-5 pb-16 pt-12 sm:pb-20 sm:pt-16">
             <div className="mx-auto max-w-4xl">
                 <header className="mb-10 text-center">
                     <p className="font-sans text-xs font-semibold uppercase tracking-[0.3em] opacity-60">{eyebrow}</p>
-                    <h2 className="mt-3 text-4xl sm:text-5xl" style={{ fontFamily: font }}>
+                    <h1 className="mt-3 text-4xl sm:text-5xl" style={{ fontFamily: font }}>
                         {title}
-                    </h2>
+                    </h1>
                 </header>
                 {children}
             </div>
@@ -115,7 +117,7 @@ function Section({ id, eyebrow, title, children, font }: { id: string; eyebrow: 
     );
 }
 
-export default function WeddingSite({ wedding: w, theme }: { wedding: PublicWedding; theme: SiteTheme }) {
+export default function WeddingSite({ wedding: w, theme, page = "home" }: { wedding: PublicWedding; theme: SiteTheme; page?: SitePageId }) {
     const card = theme.dark ? "rgba(255,255,255,0.07)" : "rgba(255,255,255,0.6)";
     const line = `color-mix(in srgb, ${theme.ink} 16%, transparent)`;
     const cardStyle = { backgroundColor: card, borderColor: line };
@@ -123,8 +125,7 @@ export default function WeddingSite({ wedding: w, theme }: { wedding: PublicWedd
     const day = parseDay(w.weddingDate);
     const names = [w.brideName, w.groomName].filter((n) => n.trim());
     const party = w.weddingParty;
-    const hasParty = !!party && [...party.bride, ...party.groom].some((m) => m.name.trim());
-    const travel = w.travel && w.travel.venues.length + w.travel.hotels.length > 0 ? w.travel : null;
+    const travel = w.travel;
 
     const events = [...w.events].sort((a, b) => `${a.date} ${a.startTime}`.localeCompare(`${b.date} ${b.startTime}`));
     const days = events.reduce<{ date: string; events: EventDetails[] }[]>((acc, e) => {
@@ -134,15 +135,15 @@ export default function WeddingSite({ wedding: w, theme }: { wedding: PublicWedd
         return acc;
     }, []);
 
-    const nav = [
-        w.story.length > 0 && { id: "story", label: "Our story" },
-        events.length > 0 && { id: "schedule", label: "Schedule" },
-        hasParty && { id: "party", label: "Wedding party" },
-        travel && { id: "travel", label: "Travel" },
-        w.registries.length > 0 && { id: "registry", label: "Registry" },
-        w.rsvp.enabled && { id: "rsvp", label: "RSVP" },
-        (w.faqs.length > 0 || w.contacts.length > 0) && { id: "faqs", label: "FAQs" },
-    ].filter(Boolean) as { id: string; label: string }[];
+    const nav = sitePages(w);
+    const show = (id: SitePageId) => page === id && (id === "home" || nav.some((p) => p.id === id));
+    // On a phone the menu scrolls sideways: bring the current page's link into view.
+    const menuRef = useRef<HTMLDivElement>(null);
+    useEffect(() => {
+        menuRef.current?.querySelector<HTMLElement>("[aria-current=page]:not(:first-child)")?.scrollIntoView({ block: "nearest", inline: "center" });
+    }, [page]);
+    const linkClass = (id: SitePageId) =>
+        `shrink-0 underline-offset-[6px] transition hover:opacity-100 ${page === id ? "font-semibold underline opacity-100" : "opacity-75"}`;
 
     const deadline = parseDay(w.rsvp.deadline);
 
@@ -154,53 +155,70 @@ export default function WeddingSite({ wedding: w, theme }: { wedding: PublicWedd
                     style={{ backgroundColor: `color-mix(in srgb, ${theme.bg} 85%, transparent)`, borderColor: line }}
                     aria-label="Sections"
                 >
-                    <div className="mx-auto flex max-w-5xl items-center gap-6 overflow-x-auto px-5 py-3 text-sm [scrollbar-width:none]">
-                        <a href="#home" className="shrink-0 text-lg" style={{ fontFamily: theme.font }}>
+                    <div
+                        ref={menuRef}
+                        className="mx-auto flex max-w-5xl items-center gap-6 overflow-x-auto px-5 py-3 text-sm [mask-image:linear-gradient(to_right,black_85%,transparent)] [scrollbar-width:none] sm:[mask-image:none]"
+                    >
+                        <Link
+                            href={sitePath(w.slug)}
+                            aria-current={page === "home" ? "page" : undefined}
+                            className="shrink-0 text-lg"
+                            style={{ fontFamily: theme.font }}
+                        >
                             {names.map((n) => n.trim().split(/\s+/)[0]).join(" & ") || "Home"}
-                        </a>
+                        </Link>
                         <span className="flex-1" />
+                        <Link href={sitePath(w.slug)} aria-current={page === "home" ? "page" : undefined} className={linkClass("home")}>
+                            Home
+                        </Link>
                         {nav.map((item) => (
-                            <a key={item.id} href={`#${item.id}`} className="shrink-0 opacity-75 transition hover:opacity-100">
+                            <Link
+                                key={item.id}
+                                href={sitePath(w.slug, item.id)}
+                                aria-current={page === item.id ? "page" : undefined}
+                                className={linkClass(item.id)}
+                            >
                                 {item.label}
-                            </a>
+                            </Link>
                         ))}
                     </div>
                 </nav>
             )}
 
-            {/* Home */}
-            <header id="home" className="scroll-mt-20 px-5 pb-12 pt-16 text-center sm:pt-24">
-                <p className="text-xs font-semibold uppercase tracking-[0.35em] opacity-60">We&rsquo;re getting married</p>
-                <h1 className="mx-auto mt-5 max-w-4xl text-5xl leading-[1.05] sm:text-7xl" style={{ fontFamily: theme.font }}>
-                    {names.length === 2 ? (
-                        <>
-                            {names[0]} <span className="opacity-60">&amp;</span> {names[1]}
-                        </>
-                    ) : (
-                        names[0] || "Our wedding"
+            {show("home") && (
+                <header id="home" className="px-5 pb-16 pt-16 text-center sm:pt-24">
+                    <p className="text-xs font-semibold uppercase tracking-[0.35em] opacity-60">We&rsquo;re getting married</p>
+                    <h1 className="mx-auto mt-5 max-w-4xl text-5xl leading-[1.05] sm:text-7xl" style={{ fontFamily: theme.font }}>
+                        {names.length === 2 ? (
+                            <>
+                                {names[0]} <span className="opacity-60">&amp;</span> {names[1]}
+                            </>
+                        ) : (
+                            names[0] || "Our wedding"
+                        )}
+                    </h1>
+                    <p className="mt-6 text-base sm:text-lg">
+                        {[day ? format(day, "EEEE, MMMM d, yyyy") : "", w.weddingLocation].filter(Boolean).join(" · ")}
+                    </p>
+                    {w.showCountdown && day && <DaysToGo date={w.weddingDate} />}
+                    {w.rsvp.enabled && (
+                        <Link
+                            href={sitePath(w.slug, "rsvp")}
+                            className="mt-8 inline-block rounded-full px-7 py-3 text-sm font-semibold transition hover:opacity-90"
+                            style={{ backgroundColor: theme.ink, color: theme.bg }}
+                        >
+                            RSVP
+                        </Link>
                     )}
-                </h1>
-                <p className="mt-6 text-base sm:text-lg">
-                    {[day ? format(day, "EEEE, MMMM d, yyyy") : "", w.weddingLocation].filter(Boolean).join(" · ")}
-                </p>
-                {w.showCountdown && day && <DaysToGo date={w.weddingDate} />}
-                {w.rsvp.enabled && (
-                    <a
-                        href="#rsvp"
-                        className="mt-8 inline-block rounded-full px-7 py-3 text-sm font-semibold transition hover:opacity-90"
-                        style={{ backgroundColor: theme.ink, color: theme.bg }}
-                    >
-                        RSVP
-                    </a>
-                )}
-                {w.photoUrl && (
-                    <div className="mx-auto mt-12 max-w-4xl overflow-hidden rounded-3xl shadow-xl">
-                        <img src={w.photoUrl} alt={names.join(" and ")} className="max-h-[70vh] w-full object-cover" />
-                    </div>
-                )}
-            </header>
+                    {w.photoUrl && (
+                        <div className="mx-auto mt-12 max-w-4xl overflow-hidden rounded-3xl shadow-xl">
+                            <img src={w.photoUrl} alt={names.join(" and ")} className="max-h-[70vh] w-full object-cover" />
+                        </div>
+                    )}
+                </header>
+            )}
 
-            {w.story.length > 0 && (
+            {show("story") && (
                 <Section id="story" eyebrow="How we got here" title="Our story" font={theme.font}>
                     <div className="space-y-14">
                         {w.story.map((s, i) => (
@@ -227,7 +245,7 @@ export default function WeddingSite({ wedding: w, theme }: { wedding: PublicWedd
                 </Section>
             )}
 
-            {events.length > 0 && (
+            {show("schedule") && (
                 <Section id="schedule" eyebrow="Join us" title="Schedule" font={theme.font}>
                     <div className="space-y-10">
                         {days.map(({ date, events: list }) => {
@@ -286,13 +304,13 @@ export default function WeddingSite({ wedding: w, theme }: { wedding: PublicWedd
                 </Section>
             )}
 
-            {hasParty && party && (
+            {show("party") && party && (
                 <Section id="party" eyebrow="The people beside us" title="Wedding party" font={theme.font}>
                     <WeddingParty brideName={w.brideName} groomName={w.groomName} weddingParty={party} font={theme.font} lineColor={line} />
                 </Section>
             )}
 
-            {travel && (
+            {show("travel") && travel && (
                 <Section id="travel" eyebrow="Getting there" title="Travel & stay" font={theme.font}>
                     <div className="grid gap-10 md:grid-cols-2">
                         {[
@@ -316,7 +334,7 @@ export default function WeddingSite({ wedding: w, theme }: { wedding: PublicWedd
                 </Section>
             )}
 
-            {w.registries.length > 0 && (
+            {show("registry") && (
                 <Section id="registry" eyebrow="With gratitude" title="Registry" font={theme.font}>
                     <div className="mx-auto grid max-w-3xl gap-4 sm:grid-cols-2">
                         {w.registries.map((r, i) => (
@@ -341,13 +359,13 @@ export default function WeddingSite({ wedding: w, theme }: { wedding: PublicWedd
                 </Section>
             )}
 
-            {w.rsvp.enabled && (
+            {show("rsvp") && (
                 <Section id="rsvp" eyebrow={deadline ? `Kindly reply by ${format(deadline, "MMMM d")}` : "Kindly reply"} title="RSVP" font={theme.font}>
                     <RSVP weddingId={w.id} />
                 </Section>
             )}
 
-            {(w.faqs.length > 0 || w.contacts.length > 0) && (
+            {show("faqs") && (
                 <Section id="faqs" eyebrow="Good to know" title="Questions & answers" font={theme.font}>
                     <div className="mx-auto max-w-3xl space-y-3">
                         {w.faqs.map((f, i) => (
