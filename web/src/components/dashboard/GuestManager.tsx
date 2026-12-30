@@ -49,40 +49,87 @@ const STATUS: Record<RsvpStatus, { label: string; className: string }> = {
     pending: { label: 'Awaiting reply', className: 'bg-muted text-muted-foreground' },
 };
 
-// Parses a CSV with header row: name,phone,allowedGuests,invitedEvents
-// (invitedEvents is a single field with event names separated by "|" or ";",
-// left empty for every event). Names are turned into event ids; unknown
-// names are dropped.
+// Splits CSV text into rows of fields. Handles quoted fields (with commas,
+// quotes and line breaks inside), Windows line endings and the byte-order
+// mark Excel adds to "CSV UTF-8" files.
+function parseCSVRows(text: string): string[][] {
+    const rows: string[][] = [];
+    let row: string[] = [];
+    let field = '';
+    let quoted = false;
+    const src = text.replace(/^\uFEFF/, '');
+    for (let i = 0; i < src.length; i++) {
+        const c = src[i];
+        if (quoted) {
+            if (c === '"' && src[i + 1] === '"') { field += '"'; i++; }
+            else if (c === '"') quoted = false;
+            else field += c;
+        } else if (c === '"') quoted = true;
+        else if (c === ',') { row.push(field); field = ''; }
+        else if (c === '\n' || c === '\r') {
+            if (c === '\r' && src[i + 1] === '\n') i++;
+            row.push(field); rows.push(row); row = []; field = '';
+        } else field += c;
+    }
+    row.push(field);
+    rows.push(row);
+    return rows.map((r) => r.map((f) => f.trim())).filter((r) => r.some((f) => f.length > 0));
+}
+
+// Column headings, matched loosely: "Allowed Guests", "allowed_guests" and
+// "allowedGuests" all work.
+const headingKey = (h: string) => h.toLowerCase().replace(/[^a-z]/g, '');
+
+// Reads a guest list CSV with a header row: name, phone, allowedGuests,
+// invitedEvents (event names separated by "|" or ";", empty for every event).
+// Event names become event ids; unknown names are dropped. This also reads
+// the file Export makes, so a list can be exported, edited and imported again.
 function parseGuestCSV(text: string, events: { id: string; name: string }[]) {
     const idFor = (key: string) => {
         const k = key.toLowerCase();
         return events.find((e) => e.id === key)?.id || events.find((e) => e.name.trim().toLowerCase() === k)?.id;
     };
-    const lines = text.split(/\r?\n/).filter((l) => l.trim().length > 0);
-    if (lines.length === 0) return [];
+    const rows = parseCSVRows(text);
+    if (rows.length === 0) return [];
 
-    const header = lines[0].split(',').map((h) => h.trim().toLowerCase());
-    const nameIdx = header.indexOf('name');
-    const phoneIdx = header.indexOf('phone');
-    const allowedIdx = header.indexOf('allowedguests');
-    const eventsIdx = header.indexOf('invitedevents');
+    const header = rows[0].map(headingKey);
+    const col = (...names: string[]) => header.findIndex((h) => names.includes(h));
+    const nameIdx = col('name', 'guestname', 'guest');
+    const phoneIdx = col('phone', 'phonenumber', 'mobile', 'cell');
+    const allowedIdx = col('allowedguests', 'guests', 'partysize', 'seats');
+    const eventsIdx = col('invitedevents', 'events');
 
-    return lines
+    return rows
         .slice(1)
-        .map((line) => {
-            const cols = line.split(',').map((c) => c.trim());
+        .map((cols) => {
             const eventsRaw = eventsIdx >= 0 ? cols[eventsIdx] || '' : '';
+            const picked = eventsRaw
+                .split(/[|;]/)
+                .map((e) => idFor(e.trim()))
+                .filter((id): id is string => !!id);
             return {
                 name: nameIdx >= 0 ? cols[nameIdx] || '' : '',
                 phone: phoneIdx >= 0 ? cols[phoneIdx] || '' : '',
                 allowedGuests: allowedIdx >= 0 ? parseInt(cols[allowedIdx]) || 1 : 1,
-                invitedEvents: eventsRaw
-                    .split(/[|;]/)
-                    .map((e) => idFor(e.trim()))
-                    .filter((id): id is string => !!id),
+                // A blank (or unrecognised) cell invites the guest to every event.
+                invitedEvents: picked.length > 0 ? picked : events.map((e) => e.id),
             };
         })
         .filter((g) => g.name && g.phone);
+}
+
+// Turns rows into a CSV file and downloads it. The byte-order mark makes
+// Excel open accented names correctly.
+function downloadCSV(filename: string, rows: string[][]) {
+    const csv = rows.map((r) => r.map((v) => `"${(v ?? '').toString().replace(/"/g, '""')}"`).join(',')).join('\r\n');
+    const url = URL.createObjectURL(new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
 }
 
 function Stat({ label, value, hint }: { label: string; value: number | string; hint?: string }) {
@@ -109,6 +156,7 @@ export default function GuestManager({ eventSummary, slug, weddingEvents, refres
     const [saving, setSaving] = useState(false);
 
     const [importing, setImporting] = useState(false);
+    const [importHelpOpen, setImportHelpOpen] = useState(false);
     const fileInput = useRef<HTMLInputElement>(null);
 
     const fetchGuests = async () => {
@@ -200,10 +248,11 @@ export default function GuestManager({ eventSummary, slug, weddingEvents, refres
         if (!file) return;
 
         setImporting(true);
+        setImportHelpOpen(false);
         try {
             const parsed = parseGuestCSV(await file.text(), weddingEvents);
             if (parsed.length === 0) {
-                toast.error('No guests found. The file needs columns: name, phone, allowedGuests, invitedEvents.');
+                toast.error('No guests found. Use the template: each guest needs a name and a phone number. Save the file as CSV.');
             } else {
                 const res = await authedFetch('/api/rsvp/guests', {
                     method: 'POST',
@@ -231,15 +280,19 @@ export default function GuestManager({ eventSummary, slug, weddingEvents, refres
             g.rsvpStatus,
             String(g.guestsAttending ?? ''),
         ]);
-        const csv = [header, ...rows].map((r) => r.map((v) => `"${(v ?? '').toString().replace(/"/g, '""')}"`).join(',')).join('\n');
-        const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `guest-list-${slug || 'export'}.csv`;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        URL.revokeObjectURL(url);
+        downloadCSV(`guest-list-${slug || 'export'}.csv`, [header, ...rows]);
+    };
+
+    // A ready-to-fill template with two example rows, using this wedding's
+    // own event names so the invitedEvents column is easy to copy.
+    const downloadTemplate = () => {
+        const names = weddingEvents.map((e) => e.name).filter(Boolean);
+        const someEvents = names.slice(0, 2).join('|');
+        downloadCSV('guest-list-template.csv', [
+            ['name', 'phone', 'allowedGuests', 'invitedEvents'],
+            ['Jordan & Sam Rivera', '(555) 123-4567', '2', ''],
+            ['Taylor Kim', '555-987-6543', '1', someEvents],
+        ]);
     };
 
     const filtered = useMemo(
@@ -270,7 +323,7 @@ export default function GuestManager({ eventSummary, slug, weddingEvents, refres
                 actions={
                     <>
                         <input ref={fileInput} type="file" accept=".csv" className="sr-only" onChange={importCSV} />
-                        <Button variant="outline" onClick={() => fileInput.current?.click()} disabled={importing}>
+                        <Button variant="outline" onClick={() => setImportHelpOpen(true)} disabled={importing}>
                             <Upload /> {importing ? 'Importing…' : 'Import'}
                         </Button>
                         <Button onClick={openAdd}>
@@ -367,7 +420,7 @@ export default function GuestManager({ eventSummary, slug, weddingEvents, refres
                             <EmptyState
                                 icon={<Users size={20} />}
                                 title="Your guest list is empty"
-                                description="Add guests one at a time, or import a spreadsheet saved as CSV with columns name, phone, allowedGuests and invitedEvents."
+                                description="Add guests one at a time, or import your whole list from Google Sheets or Excel. Press Import for a template and step-by-step instructions."
                                 action={
                                     <Button onClick={openAdd}>
                                         <Plus /> Add your first guest
@@ -549,6 +602,90 @@ export default function GuestManager({ eventSummary, slug, weddingEvents, refres
                             </DialogFooter>
                         </form>
                     )}
+                </DialogContent>
+            </Dialog>
+
+            <Dialog open={importHelpOpen} onOpenChange={setImportHelpOpen}>
+                <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
+                    <DialogHeader>
+                        <DialogTitle>Import your guest list</DialogTitle>
+                        <DialogDescription>
+                            Fill in the template in Google Sheets or Excel, save it as a CSV file, and upload it here.
+                        </DialogDescription>
+                    </DialogHeader>
+
+                    <div className="space-y-5 text-sm">
+                        <div>
+                            <Button variant="outline" onClick={downloadTemplate}>
+                                <Download /> Download the template
+                            </Button>
+                            <p className="mt-2 text-muted-foreground">One row per invitation. Keep the first row (the column names) as it is.</p>
+                        </div>
+
+                        <div className="overflow-hidden rounded-xl border">
+                            <table className="w-full text-left">
+                                <tbody className="divide-y">
+                                    <tr>
+                                        <th className="w-36 bg-muted/40 px-3 py-2 align-top font-medium">name</th>
+                                        <td className="px-3 py-2 text-muted-foreground">How guests will type their name, e.g. &ldquo;Jordan &amp; Sam Rivera&rdquo;. Required.</td>
+                                    </tr>
+                                    <tr>
+                                        <th className="bg-muted/40 px-3 py-2 align-top font-medium">phone</th>
+                                        <td className="px-3 py-2 text-muted-foreground">Their mobile number, any format. Guests use it to find their invitation. Required.</td>
+                                    </tr>
+                                    <tr>
+                                        <th className="bg-muted/40 px-3 py-2 align-top font-medium">allowedGuests</th>
+                                        <td className="px-3 py-2 text-muted-foreground">How many people this invitation covers, including the guest. Leave empty for 1.</td>
+                                    </tr>
+                                    <tr>
+                                        <th className="bg-muted/40 px-3 py-2 align-top font-medium">invitedEvents</th>
+                                        <td className="px-3 py-2 text-muted-foreground">
+                                            Leave empty to invite them to everything. Otherwise list event names separated by <code className="rounded bg-muted px-1">|</code>
+                                            {weddingEvents.length > 0 && (
+                                                <>
+                                                    , spelled as on your schedule:{' '}
+                                                    {weddingEvents.map((e) => e.name).filter(Boolean).join(', ')}
+                                                </>
+                                            )}
+                                            .
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <div>
+                            <p className="font-medium">Google Sheets</p>
+                            <ol className="mt-1 list-decimal space-y-1 pl-5 text-muted-foreground">
+                                <li>Open a new sheet, then File &rarr; Import &rarr; Upload and choose the template.</li>
+                                <li>Pick &ldquo;Replace current sheet&rdquo; and fill in one row per invitation.</li>
+                                <li>File &rarr; Download &rarr; Comma-separated values (.csv).</li>
+                            </ol>
+                        </div>
+
+                        <div>
+                            <p className="font-medium">Excel</p>
+                            <ol className="mt-1 list-decimal space-y-1 pl-5 text-muted-foreground">
+                                <li>Open the template in Excel and fill in one row per invitation.</li>
+                                <li>File &rarr; Save As, and choose &ldquo;CSV UTF-8 (Comma delimited) (.csv)&rdquo;.</li>
+                                <li>If Excel warns that some features will be lost, choose Keep Current Format.</li>
+                            </ol>
+                        </div>
+
+                        <p className="text-muted-foreground">
+                            Already have a list? Export it from this page, edit it the same way, and import it again. Importing adds guests; it
+                            doesn&rsquo;t remove or replace the ones already here.
+                        </p>
+                    </div>
+
+                    <DialogFooter>
+                        <Button variant="outline" onClick={() => setImportHelpOpen(false)}>
+                            Cancel
+                        </Button>
+                        <Button onClick={() => fileInput.current?.click()} disabled={importing}>
+                            <Upload /> {importing ? 'Importing…' : 'Choose CSV file'}
+                        </Button>
+                    </DialogFooter>
                 </DialogContent>
             </Dialog>
         </div>
