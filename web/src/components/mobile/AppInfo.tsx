@@ -41,7 +41,7 @@ export default function Dashboard() {
     const [form, setForm] = useState<FormState>(defaultFormState);
     const [savedSnapshot, setSavedSnapshot] = useState(() => snapshotOf(defaultFormState));
     const [saving, setSaving] = useState(false);
-    // The wedding code as last saved to Firestore (the guest list lives under it).
+    // The wedding code as last saved to Firestore (used for the site link).
     const [savedSlug, setSavedSlug] = useState("");
     const [activeKey, setActiveKey] = useState("appInfo");
 

@@ -343,7 +343,7 @@ export default function WeddingSite({ wedding: w, theme }: { wedding: PublicWedd
 
             {w.rsvp.enabled && (
                 <Section id="rsvp" eyebrow={deadline ? `Kindly reply by ${format(deadline, "MMMM d")}` : "Kindly reply"} title="RSVP" font={theme.font}>
-                    <RSVP slug={w.slug} />
+                    <RSVP weddingId={w.id} />
                 </Section>
             )}
 
