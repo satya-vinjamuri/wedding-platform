@@ -42,11 +42,97 @@ service cloud.firestore {
       match /guests/{guestId} {
         allow read, write: if isOwner(uid) || isAdmin();
       }
+
+      // People in this wedding and their role: couple, wedding_party,
+      // guest or vendor (docs/ROLES_AND_CHATS.md). Only the backend writes
+      // them (routes/members.js). The couple see everyone; anyone else sees
+      // only their own record.
+      match /members/{memberUid} {
+        allow read: if isOwner(memberUid) || isCouple(uid) || isAdmin();
+        allow write: if false;
+      }
+
+      // Chats: 'party' for the couple and the wedding party, and
+      // 'vendor_{vendorUid}' between the couple and one vendor. The backend
+      // creates them; members may only update the last-message preview.
+      match /chats/{chatId} {
+        allow read: if canUseChat(uid, chatId);
+        allow update: if canUseChat(uid, chatId)
+          && request.resource.data.diff(resource.data).affectedKeys()
+               .hasOnly(['lastMessageText', 'lastMessageAt', 'lastSenderName', 'lastSenderUid'])
+          && request.resource.data.lastSenderUid == request.auth.uid
+          && request.resource.data.lastMessageAt == request.time
+          && request.resource.data.lastMessageText is string
+          && request.resource.data.lastMessageText.size() <= 200;
+
+        // Messages can be sent, not edited or deleted, and must carry the
+        // sender's own uid and member name.
+        match /messages/{messageId} {
+          allow read: if canUseChat(uid, chatId);
+          allow create: if canUseChat(uid, chatId)
+            && isMember(uid)
+            && request.resource.data.keys().hasOnly(['senderUid', 'senderName', 'text', 'createdAt'])
+            && request.resource.data.keys().hasAll(['senderUid', 'senderName', 'text', 'createdAt'])
+            && request.resource.data.senderUid == request.auth.uid
+            && request.resource.data.senderName == myMember(uid).data.displayName
+            && request.resource.data.text is string
+            && request.resource.data.text.size() > 0
+            && request.resource.data.text.size() <= 4000
+            && request.resource.data.createdAt == request.time;
+        }
+      }
+    }
+
+    // ── Roles per wedding ──────────────────────────────────────────────────
+    // Keep in step with backend/lib/roles.js and
+    // mobile/lib/models/wedding_role.dart.
+
+    function memberPath(weddingId) {
+      return /databases/$(database)/documents/weddingApps/$(weddingId)/members/$(request.auth.uid);
+    }
+
+    function isMember(weddingId) {
+      return signedIn() && exists(memberPath(weddingId));
+    }
+
+    function myMember(weddingId) {
+      return get(memberPath(weddingId));
+    }
+
+    function hasRole(weddingId, role) {
+      return isMember(weddingId) && myMember(weddingId).data.role == role;
+    }
+
+    // The account that made the wedding is always the couple there.
+    function isCouple(weddingId) {
+      return isOwner(weddingId) || hasRole(weddingId, 'couple');
+    }
+
+    // The couple see every chat; the wedding party the party chat; a vendor
+    // only their own thread with the couple. Guests have no chats yet.
+    function canUseChat(weddingId, chatId) {
+      return signedIn() && (
+        isCouple(weddingId)
+        || (chatId == 'party' && hasRole(weddingId, 'wedding_party'))
+        || (chatId == 'vendor_' + request.auth.uid && hasRole(weddingId, 'vendor'))
+      );
     }
 
     // Account profiles.
     match /users/{uid} {
       allow read, write: if isOwner(uid) || isAdmin();
+
+      // The weddings this person belongs to, for the app's wedding switcher.
+      // Written only by the backend.
+      match /weddings/{weddingId} {
+        allow read: if isOwner(uid) || isAdmin();
+        allow write: if false;
+      }
+    }
+
+    // Invitation codes for joining a wedding: backend only (routes/members.js).
+    match /weddingInvites/{code} {
+      allow read, write: if false;
     }
 
     // Contact form (signed out is fine) and Help requests: anyone can send
