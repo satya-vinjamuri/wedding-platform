@@ -20,7 +20,7 @@ const hasContent: Record<Exclude<SitePageId, "home">, (w: PublicWedding) => bool
     schedule: (w) => w.events.length > 0,
     party: (w) => !!w.weddingParty && [...w.weddingParty.bride, ...w.weddingParty.groom].some((m) => m.name.trim()),
     travel: (w) => !!w.travel && w.travel.venues.length + w.travel.hotels.length > 0,
-    registry: (w) => w.registries.length > 0,
+    registry: (w) => w.registries.length > 0 || w.registryItems.length > 0,
     rsvp: (w) => w.rsvp.enabled,
     faqs: (w) => w.faqs.length > 0 || w.contacts.length > 0,
 };

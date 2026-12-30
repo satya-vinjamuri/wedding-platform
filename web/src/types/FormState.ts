@@ -109,6 +109,8 @@ export interface FormState {
     /** Meals, plus-ones per event, the small-wedding note and the deadline lock. */
     rsvpSettings?: RsvpSettings;
     registries: { label: string; url: string }[];
+    /** Gifts on the couple's own WedDesigner registry. */
+    registryItems: RegistryItem[];
 
     // Publishing
     // isSubmitted / zipGenerated are left over from the per-couple app build
@@ -166,6 +168,7 @@ export const defaultFormState: FormState = {
     // Registry
     enableRegistry: false,
     registries: [],
+    registryItems: [],
 
     // Passwords
     enablePassword: false,
@@ -185,4 +188,22 @@ export const defaultFormState: FormState = {
     enableRSVPNotification: false,
     enableEventNotification: false,
     enablePlannerUpdates: false,
+};
+
+/**
+ * A gift on the couple's WedDesigner registry. Guests buy it at the store
+ * (url) and mark it bought on the site; funds take any number of gifts.
+ */
+export type RegistryItem = {
+    id: string;
+    kind: "item" | "fund";
+    title: string;
+    store: string;
+    url: string;
+    imageUrl: string;
+    /** Price in dollars, or a suggested amount for a fund. */
+    price: number | null;
+    /** How many the couple would like (items only). */
+    quantity: number;
+    note: string;
 };

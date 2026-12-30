@@ -413,6 +413,7 @@ async function requireOwner(req, res, next) {
       if (!canEditWedding(role)) {
         return res.status(403).json({ error: 'Only the couple and the people they add as creators can manage this wedding.' });
       }
+      req.weddingRef = ref;
       req.guestsRef = ref.collection('guests');
       req.weddingData = snap.data() || {};
       return next();
@@ -422,6 +423,7 @@ async function requireOwner(req, res, next) {
     // before the wedding has been saved or given a code: the couple can build
     // their list first, and it stays put when they save or change the code.
     const snap = await ref.get();
+    req.weddingRef = ref;
     req.guestsRef = ref.collection('guests');
     req.weddingData = snap.exists ? snap.data() : {};
     return next();
@@ -681,3 +683,8 @@ router.get('/:slug/summary', requireOwner, async (req, res) => {
 });
 
 module.exports = router;
+
+// Shared with routes/registry.js.
+module.exports.requireOwner = requireOwner;
+module.exports.getWeddingById = getWeddingById;
+module.exports.isLive = isLive;

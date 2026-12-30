@@ -1,6 +1,6 @@
 import { createHash } from "crypto";
 import { BACKEND_BASE_URL } from "@/lib/backendApi";
-import type { EventDetails } from "@/types/FormState";
+import type { EventDetails, RegistryItem } from "@/types/FormState";
 
 // Server-side only: loading a wedding for its public site, and deciding what
 // guests may see.
@@ -47,6 +47,7 @@ export type PublicWedding = {
     events: EventDetails[];
     travel: { venues: string[]; hotels: string[] } | null;
     registries: { label: string; url: string }[];
+    registryItems: RegistryItem[];
     faqs: { question: string; answer: string; customQuestion: string }[];
     contacts: { name: string; phone: string; email: string }[];
 };
@@ -91,6 +92,21 @@ export function publicWedding(slug: string, d: Record<string, unknown>): PublicW
             : null,
         registries: d.enableRegistry
             ? list<{ label: string; url: string }>(d.registries).filter((r) => filled(r?.url)).map((r) => ({ label: str(r.label), url: str(r.url) }))
+            : [],
+        registryItems: d.enableRegistry
+            ? list<Record<string, unknown>>(d.registryItems)
+                  .filter((i) => i && filled(i.id) && filled(i.title) && filled(i.url))
+                  .map((i) => ({
+                      id: str(i.id),
+                      kind: i.kind === "fund" ? ("fund" as const) : ("item" as const),
+                      title: str(i.title),
+                      store: str(i.store),
+                      url: str(i.url),
+                      imageUrl: str(i.imageUrl),
+                      price: typeof i.price === "number" && Number.isFinite(i.price) ? i.price : null,
+                      quantity: typeof i.quantity === "number" && i.quantity > 0 ? Math.floor(i.quantity) : 1,
+                      note: str(i.note),
+                  }))
             : [],
         faqs: d.enableSettings === false
             ? []

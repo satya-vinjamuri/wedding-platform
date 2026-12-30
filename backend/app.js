@@ -80,6 +80,8 @@ app.use('/api/gallery', galleryRoute); // Server-side proxy for the Drive galler
 app.use('/api/rsvp', rsvpRoute);
 // Roles per wedding and invitations; chats use these. See routes/members.js.
 app.use('/api/members', require('./routes/members'));
+// Gift registry: guests marking gifts bought, link previews. See routes/registry.js.
+app.use('/api/registry', require('./routes/registry'));
 
 console.log('[debug] routes mounted, about to listen');
 const PORT = process.env.PORT || 4000;

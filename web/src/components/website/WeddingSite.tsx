@@ -16,6 +16,7 @@ import { sitePages, sitePath, type SitePageId } from "@/lib/sitePages";
 import { faqQuestion } from "@/lib/faq";
 import WeddingParty from "./WeddingParty";
 import RSVP from "./RSVP";
+import GiftRegistry from "./GiftRegistry";
 
 const parseDay = (date: string) => {
     const d = date ? parseISO(date) : null;
@@ -336,26 +337,36 @@ export default function WeddingSite({ wedding: w, theme, page = "home" }: { wedd
 
             {show("registry") && (
                 <Section id="registry" eyebrow="With gratitude" title="Registry" font={theme.font}>
-                    <div className="mx-auto grid max-w-3xl gap-4 sm:grid-cols-2">
-                        {w.registries.map((r, i) => (
-                            <a
-                                key={i}
-                                href={ensureUrl(r.url)}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="group flex items-center justify-between gap-4 rounded-2xl border p-5 transition hover:-translate-y-0.5 hover:shadow-md"
-                                style={cardStyle}
-                            >
-                                <span className="min-w-0">
-                                    <span className="block truncate text-xl" style={{ fontFamily: theme.font }}>
-                                        {r.label || hostOf(r.url)}
-                                    </span>
-                                    <span className="block truncate text-sm opacity-70">{hostOf(r.url)}</span>
-                                </span>
-                                <ExternalLink size={18} className="shrink-0 opacity-60 transition group-hover:opacity-100" />
-                            </a>
-                        ))}
-                    </div>
+                    {w.registryItems.length > 0 && (
+                        <GiftRegistry weddingId={w.id} items={w.registryItems} theme={theme} cardStyle={cardStyle} lineColor={line} />
+                    )}
+                    {w.registries.length > 0 && (
+                        <div className={w.registryItems.length > 0 ? "mt-14" : ""}>
+                            {w.registryItems.length > 0 && (
+                                <p className="mb-5 text-center font-sans text-xs font-semibold uppercase tracking-[0.3em] opacity-60">We&apos;re also registered at</p>
+                            )}
+                            <div className="mx-auto flex max-w-3xl flex-wrap justify-center gap-4">
+                                {w.registries.map((r, i) => (
+                                    <a
+                                        key={i}
+                                        href={ensureUrl(r.url)}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="group flex w-full items-center justify-between gap-4 rounded-2xl border p-5 transition hover:-translate-y-0.5 hover:shadow-md sm:w-[calc(50%-0.5rem)]"
+                                        style={cardStyle}
+                                    >
+                                        <span className="min-w-0">
+                                            <span className="block truncate text-xl" style={{ fontFamily: theme.font }}>
+                                                {r.label || hostOf(r.url)}
+                                            </span>
+                                            <span className="block truncate text-sm opacity-70">{hostOf(r.url)}</span>
+                                        </span>
+                                        <ExternalLink size={18} className="shrink-0 opacity-60 transition group-hover:opacity-100" />
+                                    </a>
+                                ))}
+                            </div>
+                        </div>
+                    )}
                 </Section>
             )}
 

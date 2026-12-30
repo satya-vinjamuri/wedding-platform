@@ -31,7 +31,7 @@ export function getPublishIssues(form: FormState): PublishIssue[] {
 
     if (form.enableTravel && ![...(form.hotelDetails || []), ...(form.venueDetails || [])].some(filled)) suggest("Add venue or hotel details", "travel");
 
-    if (form.enableRegistry && (form.registries || []).length === 0) suggest("Add a registry link", "registry");
+    if (form.enableRegistry && (form.registries || []).length === 0 && (form.registryItems || []).length === 0) suggest("Add a registry link or a gift", "registry");
 
     if (form.enableSettings && !(form.faqs || []).some((f) => filled(f.answer)) && (form.contactInfo || []).length === 0) {
         suggest("Answer a few FAQs or add a day-of contact", "settings");
