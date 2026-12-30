@@ -95,7 +95,9 @@ class _AppShellState extends State<AppShell> {
   @override
   void initState() {
     super.initState();
-    _restoreSession();
+    // After the first frame: restoring notifies the providers this widget
+    // is listening to, which can't happen while it is being built.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _restoreSession());
   }
 
   Future<void> _restoreSession() async {
@@ -109,6 +111,7 @@ class _AppShellState extends State<AppShell> {
       _restoredSlug = await provider.tryRestoreLastWedding();
     }
 
+    if (!mounted) return;
     setState(() {
       _initialized = true;
     });

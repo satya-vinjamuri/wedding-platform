@@ -16,8 +16,26 @@ Future<void> pumpUntil(WidgetTester tester, Finder finder, {int seconds = 20}) a
   throw TestFailure('Timed out waiting for $finder');
 }
 
+// The simulator keeps the last session; start signed out.
+Future<void> startSignedOut(WidgetTester tester) async {
+  final home = find.text('Log In');
+  final account = find.byTooltip('Account');
+  final end = DateTime.now().add(const Duration(seconds: 20));
+  while (DateTime.now().isBefore(end) && home.evaluate().isEmpty && account.evaluate().isEmpty) {
+    await tester.pump(const Duration(milliseconds: 200));
+  }
+  if (account.evaluate().isNotEmpty) {
+    await settle(tester);
+    await tester.tap(account.first);
+    await pumpUntil(tester, find.text('Log out'));
+    await settle(tester);
+    await tester.tap(find.text('Log out'));
+  }
+}
+
 Future<void> logIn(WidgetTester tester, String email) async {
   await pumpUntil(tester, find.text('Log In'));
+  await settle(tester);
   await tester.tap(find.text('Log In'));
   await pumpUntil(tester, find.widgetWithText(TextField, 'Email'));
   await tester.enterText(find.widgetWithText(TextField, 'Email'), email);
@@ -25,9 +43,17 @@ Future<void> logIn(WidgetTester tester, String email) async {
   await tester.tap(find.widgetWithText(ElevatedButton, 'Log in'));
 }
 
+// Waits out the page transition, so only one back button is on screen.
+Future<void> settle(WidgetTester tester) async {
+  for (var i = 0; i < 10; i++) {
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+}
+
 Future<void> back(WidgetTester tester) async {
+  await settle(tester);
   await tester.pageBack();
-  await tester.pump(const Duration(milliseconds: 500));
+  await settle(tester);
 }
 
 Future<void> sendMessage(WidgetTester tester, String text) async {
@@ -45,6 +71,10 @@ void main() {
     expect(app.useFirebaseEmulators, isTrue, reason: 'run with --dart-define=USE_FIREBASE_EMULATORS=true');
 
     app.main();
+    await startSignedOut(tester);
+    final run = DateTime.now().millisecondsSinceEpoch % 100000;
+    final mayaSays = 'Hello from Maya $run';
+    final rioSays = 'Rio here, setlist soon $run';
 
     // Maya: wedding party at Priya & Arjun's, guest at Lena & Tom's, couple of her own.
     await logIn(tester, 'maya@example.test');
@@ -66,7 +96,7 @@ void main() {
     await pumpUntil(tester, find.text('Couple & wedding party'));
     expect(find.byIcon(Icons.storefront), findsNothing); // no vendor threads
     await tester.tap(find.text('Couple & wedding party'));
-    await sendMessage(tester, 'Hello from Maya');
+    await sendMessage(tester, mayaSays);
     await back(tester);
     await back(tester);
 
@@ -96,18 +126,23 @@ void main() {
     await back(tester);
 
     // Log out; Rio the DJ logs in and lands in his only wedding.
+    await settle(tester);
     await tester.tap(find.byTooltip('Account'));
     await pumpUntil(tester, find.text('Log out'));
+    await settle(tester);
     await tester.tap(find.text('Log out'));
     await logIn(tester, 'rio@example.test');
     await pumpUntil(tester, find.text("You're a vendor"));
+    await settle(tester);
     await tester.tap(find.text('Chats'));
     // A vendor sees one thread, named for the couple; not the group chat.
-    await pumpUntil(tester, find.byIcon(Icons.storefront));
+    await pumpUntil(tester, find.text('Priya & Arjun'));
+    expect(find.byIcon(Icons.storefront), findsOneWidget);
     expect(find.text('Couple & wedding party'), findsNothing);
+    await settle(tester);
     await tester.tap(find.byIcon(Icons.storefront));
     await pumpUntil(tester, find.textContaining('Only the couple and this vendor'));
-    expect(find.text('Hello from Maya'), findsNothing);
-    await sendMessage(tester, 'Rio here, setlist attached soon');
+    expect(find.textContaining('Hello from Maya'), findsNothing);
+    await sendMessage(tester, rioSays);
   });
 }
