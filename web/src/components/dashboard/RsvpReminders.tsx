@@ -21,6 +21,15 @@ interface Props {
 // Mail apps cope with a few dozen BCC addresses in one link.
 const BATCH = 50;
 
+/**
+ * The RSVP page as a full link for an email. siteUrl is the site's path
+ * ("/site/<code>"); RSVP is its own page on the site.
+ */
+export function rsvpLink(siteUrl: string, origin: string) {
+    const base = /^https?:\/\//i.test(siteUrl) ? siteUrl : `${origin.replace(/\/$/, '')}${siteUrl.startsWith('/') ? '' : '/'}${siteUrl}`;
+    return `${base.replace(/\/$/, '')}/rsvp`;
+}
+
 function formatDeadline(deadline?: string) {
     if (!deadline) return '';
     const d = new Date(`${deadline}T00:00:00`);
@@ -40,7 +49,7 @@ export default function RsvpReminders({ guests, siteUrl, deadline, coupleNames }
         'Hi!',
         '',
         `We'd love to know if you can celebrate with us. Please let us know${by ? ` by ${by}` : ''}.`,
-        siteUrl ? `Reply here: ${siteUrl}#rsvp (search for your name to find your invitation).` : '',
+        siteUrl ? `Reply here: ${rsvpLink(siteUrl, typeof window === 'undefined' ? 'https://www.weddesigner.io' : window.location.origin)} (search for your name to find your invitation).` : '',
         '',
         'Thank you!',
         coupleNames,

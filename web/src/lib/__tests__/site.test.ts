@@ -88,3 +88,12 @@ describe("site pages", () => {
         expect(sitePath("a b", "rsvp")).toBe("/site/a%20b/rsvp");
     });
 });
+
+describe("reminder email link", () => {
+    it("is a full link to the site's RSVP page", async () => {
+        const { rsvpLink } = await import("@/components/dashboard/RsvpReminders");
+        expect(rsvpLink("/site/ann-and-ben", "https://www.weddesigner.io")).toBe("https://www.weddesigner.io/site/ann-and-ben/rsvp");
+        expect(rsvpLink("/site/ann-and-ben/", "http://localhost:3000/")).toBe("http://localhost:3000/site/ann-and-ben/rsvp");
+        expect(rsvpLink("https://example.com/site/x", "https://www.weddesigner.io")).toBe("https://example.com/site/x/rsvp");
+    });
+});
