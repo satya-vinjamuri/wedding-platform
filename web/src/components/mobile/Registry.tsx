@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Card, EmptyState, Field, IconButton, PageHeader, StepNav, TextArea, TextInput } from "@/components/dashboard/ui";
 import { authedFetch } from "@/lib/authedFetch";
 import {
+    type AmazonResult,
     FUND_IDEAS,
     GIFT_IDEAS,
     IDEA_CATEGORIES,
@@ -17,6 +18,7 @@ import {
     hostOf,
     isUrl,
     registryName,
+    shownPrice,
     withScheme,
 } from "@/lib/registry";
 
@@ -140,7 +142,27 @@ export default function Registry({ form, setForm, goNext, goBack }: RegistryProp
                     )}
                 </Card>
 
-                <GiftIdeas onPick={(title) => openEditor({ ...emptyItem("item"), title })} />
+                <GiftIdeas
+                    onPick={(title) => openEditor({ ...emptyItem("item"), title })}
+                    addedAsins={new Set(items.map((i) => i.asin || "").filter(Boolean))}
+                    onAddAmazon={(r) =>
+                        update((prev) => ({
+                            registryItems: [
+                                ...(prev.registryItems || []),
+                                {
+                                    ...emptyItem("item"),
+                                    title: r.title.length > 120 ? `${r.title.slice(0, 117)}…` : r.title,
+                                    store: "Amazon",
+                                    url: r.url,
+                                    imageUrl: r.imageUrl,
+                                    price: r.price,
+                                    asin: r.asin,
+                                    priceCheckedAt: new Date().toISOString(),
+                                },
+                            ],
+                        }))
+                    }
+                />
 
                 <Purchases claims={claims} items={items} onChanged={loadClaims} />
             </div>
@@ -443,6 +465,7 @@ function ItemRow({ item, bought, onEdit, onRemove }: { item: RegistryItem; bough
                 <p className="flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground">
                     {isFund && <span className="rounded-full bg-brand-soft px-2 py-0.5 text-xs text-brand">Fund</span>}
                     {item.price != null && <span>{isFund ? `Suggested ${formatPrice(item.price)}` : formatPrice(item.price)}</span>}
+                    {item.price != null && shownPrice(item) == null && <span className="text-xs">(Amazon price over a day old: hidden from guests)</span>}
                     <a href={item.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 hover:text-brand">
                         {item.store || hostOf(item.url)} <ExternalLink size={12} />
                     </a>
@@ -467,24 +490,77 @@ function ItemRow({ item, bought, onEdit, onRemove }: { item: RegistryItem; bough
     );
 }
 
-// ── Gift ideas ─────────────────────────────────────────────────────────────
+// ── Gift ideas and Amazon search ───────────────────────────────────────────
 
-function GiftIdeas({ onPick }: { onPick: (title: string) => void }) {
+function GiftIdeas({ onPick, onAddAmazon, addedAsins }: { onPick: (title: string) => void; onAddAmazon: (r: AmazonResult) => void; addedAsins: Set<string> }) {
     const [query, setQuery] = useState("");
     const [category, setCategory] = useState<string | null>(null);
+    // Amazon search is on only when WedDesigner's Amazon account is set up.
+    const [amazonOn, setAmazonOn] = useState(false);
+    const [searched, setSearched] = useState("");
+    const [results, setResults] = useState<AmazonResult[]>([]);
+    const [searching, setSearching] = useState(false);
+    const [searchError, setSearchError] = useState("");
+
+    useEffect(() => {
+        authedFetch("/api/registry/mine/amazon/search")
+            .then((r) => (r.ok ? r.json() : { enabled: false }))
+            .then((d) => setAmazonOn(!!d.enabled))
+            .catch(() => setAmazonOn(false));
+    }, []);
+
+    const searchAmazon = async (term: string) => {
+        const q = term.trim();
+        if (!q) return;
+        setQuery(q);
+        setSearched(q);
+        setSearching(true);
+        setSearchError("");
+        try {
+            const res = await authedFetch(`/api/registry/mine/amazon/search?q=${encodeURIComponent(q)}`);
+            const data = await res.json().catch(() => ({}));
+            setResults(data.items || []);
+            if (!res.ok) setSearchError(data.error || "Amazon search isn't answering right now. You can still paste a link.");
+        } catch {
+            setSearchError("Amazon search isn't answering right now. You can still paste a link.");
+        } finally {
+            setSearching(false);
+        }
+    };
+
     const q = query.trim().toLowerCase();
-    const results = useMemo(
+    const ideas = useMemo(
         () => GIFT_IDEAS.filter((i) => (!category || i.category === category) && (!q || `${i.title} ${i.category}`.toLowerCase().includes(q))),
         [q, category]
     );
     const searchTerm = query.trim();
 
     return (
-        <Card title="Find gifts" description="Search for anything, open it at a store, pick the one you love and paste its link into Add a gift.">
-            <div className="relative">
-                <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-                <TextInput value={query} placeholder="Search: dutch oven, towels, espresso…" onChange={(e) => setQuery(e.target.value)} className="pl-9" />
-            </div>
+        <Card
+            title="Find gifts"
+            description={
+                amazonOn
+                    ? "Search Amazon and add gifts in one click, or open other stores and paste a link into Add a gift."
+                    : "Search for anything, open it at a store, pick the one you love and paste its link into Add a gift."
+            }
+        >
+            <form
+                className="flex gap-2"
+                onSubmit={(e) => {
+                    e.preventDefault();
+                    if (amazonOn) searchAmazon(query);
+                }}
+            >
+                <div className="relative flex-1">
+                    <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+                    <TextInput value={query} placeholder="Search: dutch oven, towels, espresso…" onChange={(e) => setQuery(e.target.value)} className="pl-9" />
+                </div>
+                {amazonOn && (
+                    <Button type="submit" disabled={searching || !searchTerm}>
+                        {searching ? <Loader2 className="animate-spin" /> : <Search />} Search Amazon
+                    </Button>
+                )}
+            </form>
             <div className="mt-3 flex flex-wrap gap-2">
                 {IDEA_CATEGORIES.map((c) => (
                     <button
@@ -499,15 +575,48 @@ function GiftIdeas({ onPick }: { onPick: (title: string) => void }) {
                 ))}
             </div>
 
+            {amazonOn && searched && (
+                <div className="mt-5">
+                    <p className="text-sm font-medium text-foreground">Amazon results for “{searched}”</p>
+                    {searchError && <p className="mt-2 text-sm text-destructive">{searchError}</p>}
+                    {!searching && !searchError && results.length === 0 && <p className="mt-2 text-sm text-muted-foreground">Nothing found. Try other words.</p>}
+                    <ul className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                        {results.map((r) => {
+                            const added = addedAsins.has(r.asin);
+                            return (
+                                <li key={r.asin || r.url} className="flex flex-col rounded-xl border p-3">
+                                    <div className="flex aspect-square items-center justify-center overflow-hidden rounded-lg bg-white">
+                                        {r.imageUrl ? <img src={r.imageUrl} alt="" loading="lazy" className="h-full w-full object-contain" /> : <Gift className="text-muted-foreground" />}
+                                    </div>
+                                    <p className="mt-2 line-clamp-2 text-sm font-medium text-foreground" title={r.title}>
+                                        {r.title}
+                                    </p>
+                                    <p className="text-sm text-muted-foreground">{r.price != null ? formatPrice(r.price) : "See price on Amazon"}</p>
+                                    <div className="mt-auto flex items-center gap-2 pt-3">
+                                        <Button size="sm" variant={added ? "outline" : "default"} disabled={added} onClick={() => onAddAmazon(r)}>
+                                            {added ? "Added" : <><Plus /> Add</>}
+                                        </Button>
+                                        <a href={r.url} target="_blank" rel="noopener noreferrer sponsored" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-brand">
+                                            View <ExternalLink size={12} />
+                                        </a>
+                                    </div>
+                                </li>
+                            );
+                        })}
+                    </ul>
+                </div>
+            )}
+
             {searchTerm && (
                 <div className="mt-4 rounded-xl border bg-muted/40 p-4">
-                    <p className="text-sm font-medium text-foreground">Search stores for “{searchTerm}”</p>
+                    <p className="text-sm font-medium text-foreground">{amazonOn ? "Or search other stores" : `Search stores for “${searchTerm}”`}</p>
                     <StoreLinks q={searchTerm} />
                 </div>
             )}
 
-            <ul className="mt-4 grid gap-3 sm:grid-cols-2">
-                {results.map((idea) => (
+            <p className="mt-6 text-xs font-semibold uppercase tracking-[0.15em] text-muted-foreground">Ideas</p>
+            <ul className="mt-2 grid gap-3 sm:grid-cols-2">
+                {ideas.map((idea) => (
                     <li key={idea.title} className="rounded-xl border p-4">
                         <div className="flex items-start justify-between gap-3">
                             <div>
@@ -516,15 +625,22 @@ function GiftIdeas({ onPick }: { onPick: (title: string) => void }) {
                                     {idea.category} · usually {idea.typical}
                                 </p>
                             </div>
-                            <Button size="sm" variant="outline" onClick={() => onPick(idea.title)}>
-                                <Plus /> Add
-                            </Button>
+                            {amazonOn ? (
+                                <Button size="sm" variant="outline" onClick={() => searchAmazon(idea.title)}>
+                                    <Search /> Find
+                                </Button>
+                            ) : (
+                                <Button size="sm" variant="outline" onClick={() => onPick(idea.title)}>
+                                    <Plus /> Add
+                                </Button>
+                            )}
                         </div>
                         <StoreLinks q={idea.title} />
                     </li>
                 ))}
-                {results.length === 0 && !searchTerm && <li className="text-sm text-muted-foreground">No ideas match.</li>}
+                {ideas.length === 0 && !searchTerm && <li className="text-sm text-muted-foreground">No ideas match.</li>}
             </ul>
+            {amazonOn && <p className="mt-6 text-xs text-muted-foreground">As an Amazon Associate, WedDesigner earns from qualifying purchases.</p>}
         </Card>
     );
 }

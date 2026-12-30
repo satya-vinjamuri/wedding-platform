@@ -10,7 +10,7 @@ import { BACKEND_BASE_URL, ownerAuthHeaders } from '@/lib/backendApi';
 
 const ID = '[A-Za-z0-9_-]{1,128}';
 const ALLOWED: Record<'GET' | 'POST' | 'DELETE', RegExp[]> = {
-    GET: [new RegExp(`^w/${ID}/claims$`), /^mine\/claims$/],
+    GET: [new RegExp(`^w/${ID}/claims$`), /^mine\/claims$/, /^mine\/amazon\/search$/],
     POST: [new RegExp(`^w/${ID}/claim$`), /^mine\/preview$/],
     DELETE: [new RegExp(`^mine/claims/${ID}$`)],
 };
@@ -28,7 +28,8 @@ async function forward(req: NextRequest, ctx: Ctx, method: 'GET' | 'POST' | 'DEL
         ? ownerAuthHeaders(req, method === 'POST' ? { 'Content-Type': 'application/json' } : {})
         : method === 'POST' ? { 'Content-Type': 'application/json' } : {};
     try {
-        const res = await fetch(`${BACKEND_BASE_URL}/api/registry/${joined}`, {
+        const query = method === 'GET' ? req.nextUrl.search : '';
+        const res = await fetch(`${BACKEND_BASE_URL}/api/registry/${joined}${query}`, {
             method,
             headers,
             body: method === 'POST' ? JSON.stringify(await req.json().catch(() => ({}))) : undefined,

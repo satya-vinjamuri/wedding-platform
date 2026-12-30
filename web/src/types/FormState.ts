@@ -206,4 +206,8 @@ export type RegistryItem = {
     /** How many the couple would like (items only). */
     quantity: number;
     note: string;
+    /** Set for gifts found through Amazon search. */
+    asin?: string;
+    /** When the price was read from Amazon. Amazon's rules allow showing it for 24 hours. */
+    priceCheckedAt?: string;
 };

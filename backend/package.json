@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "main": "index.js",
   "scripts": {
-    "test": "node test/rsvp-routes.test.js && node test/rsvp-households.test.js && node test/registry.test.js"
+    "test": "node test/rsvp-routes.test.js && node test/rsvp-households.test.js && node test/registry.test.js && node test/amazon.test.js"
   },
   "keywords": [],
   "author": "",

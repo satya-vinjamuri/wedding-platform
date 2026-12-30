@@ -8,7 +8,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Check, ExternalLink, Gift, HandCoins, X } from "lucide-react";
 import type { RegistryItem } from "@/types/FormState";
 import type { SiteTheme } from "@/lib/theme";
-import { formatPrice, hostOf, stillWanted } from "@/lib/registry";
+import { formatPrice, hostOf, isAmazonAssociateLink, shownPrice, stillWanted } from "@/lib/registry";
 
 type Props = { weddingId: string; items: RegistryItem[]; theme: SiteTheme; cardStyle: React.CSSProperties; lineColor: string };
 
@@ -47,6 +47,7 @@ export default function GiftRegistry({ weddingId, items, theme, cardStyle, lineC
                     const left = stillWanted(item, bought);
                     const done = left === 0;
                     const isFund = item.kind === "fund";
+                    const price = shownPrice(item);
                     return (
                         <li key={item.id} className={`flex flex-col overflow-hidden rounded-2xl border ${done ? "opacity-60" : ""}`} style={cardStyle}>
                             <div className="relative flex aspect-[4/3] items-center justify-center overflow-hidden" style={{ backgroundColor: `color-mix(in srgb, ${theme.ink} 6%, transparent)` }}>
@@ -66,7 +67,7 @@ export default function GiftRegistry({ weddingId, items, theme, cardStyle, lineC
                             <div className="flex flex-1 flex-col p-5">
                                 <p className="line-clamp-2 text-lg leading-snug" title={item.title}>{item.title}</p>
                                 <p className="mt-1 text-sm opacity-70">
-                                    {[item.price != null ? (isFund ? `Suggested ${formatPrice(item.price)}` : formatPrice(item.price)) : "", item.store || hostOf(item.url)]
+                                    {[price != null ? (isFund ? `Suggested ${formatPrice(price)}` : formatPrice(price)) : "", item.store || hostOf(item.url)]
                                         .filter(Boolean)
                                         .join(" · ")}
                                 </p>
@@ -82,7 +83,7 @@ export default function GiftRegistry({ weddingId, items, theme, cardStyle, lineC
                                             <a
                                                 href={item.url}
                                                 target="_blank"
-                                                rel="noopener noreferrer"
+                                                rel={isAmazonAssociateLink(item.url) ? "noopener noreferrer sponsored" : "noopener noreferrer"}
                                                 className="inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-sm font-semibold transition hover:opacity-90"
                                                 style={pill}
                                             >
@@ -104,6 +105,9 @@ export default function GiftRegistry({ weddingId, items, theme, cardStyle, lineC
                     );
                 })}
             </ul>
+            {items.some((i) => isAmazonAssociateLink(i.url)) && (
+                <p className="mt-6 text-center text-xs opacity-60">As an Amazon Associate, WedDesigner earns from qualifying purchases.</p>
+            )}
 
             {marking && (
                 <MarkDialog

@@ -106,6 +106,8 @@ export function publicWedding(slug: string, d: Record<string, unknown>): PublicW
                       price: typeof i.price === "number" && Number.isFinite(i.price) ? i.price : null,
                       quantity: typeof i.quantity === "number" && i.quantity > 0 ? Math.floor(i.quantity) : 1,
                       note: str(i.note),
+                      asin: str(i.asin),
+                      priceCheckedAt: str(i.priceCheckedAt),
                   }))
             : [],
         faqs: d.enableSettings === false

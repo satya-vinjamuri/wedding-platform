@@ -141,3 +141,28 @@ export const STORE_SEARCHES: { name: string; url: (q: string) => string }[] = [
 ];
 
 export const FUND_IDEAS = ["Honeymoon fund", "New home fund", "Date nights", "Charity donation"];
+
+// ── Amazon ─────────────────────────────────────────────────────────────────
+
+export type AmazonResult = { asin: string; title: string; imageUrl: string; price: number | null; store: string; url: string };
+
+/** A link that pays WedDesigner's Amazon Associates commission. */
+export const isAmazonAssociateLink = (url: string) => {
+    try {
+        const u = new URL(url);
+        return /(^|\.)amazon\./i.test(u.hostname) && u.searchParams.has("tag");
+    } catch {
+        return false;
+    }
+};
+
+/**
+ * The price guests may see. Amazon's rules only allow showing a price read
+ * from Amazon for 24 hours, so older Amazon prices are left out.
+ */
+export const shownPrice = (item: RegistryItem, now = Date.now()) => {
+    if (item.price == null) return null;
+    if (!item.asin) return item.price;
+    const checked = Date.parse(item.priceCheckedAt || "");
+    return Number.isFinite(checked) && now - checked < 24 * 60 * 60 * 1000 ? item.price : null;
+};

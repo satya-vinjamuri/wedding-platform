@@ -10,11 +10,13 @@
 //   GET    /mine/claims                couple: who bought what
 //   DELETE /mine/claims/:claimId       couple: undo a mark
 //   POST   /mine/preview               couple: read a product link
+//   GET    /mine/amazon/search?q=      couple: search Amazon (when set up)
 
 const express = require('express');
 const db = require('../firebase/firebase');
 const { requireOwner, getWeddingById, isLive } = require('./rsvp');
 const { previewLink } = require('../lib/linkPreview');
+const amazon = require('../lib/amazonCreators');
 
 const router = express.Router();
 
@@ -121,10 +123,24 @@ router.post('/mine/preview', requireOwner, async (req, res) => {
   const url = clean(req.body?.url, 2000);
   if (!url) return res.status(400).json({ error: 'Paste a link to the gift.' });
   try {
-    res.json(await previewLink(/^https?:\/\//i.test(url) ? url : `https://${url}`));
+    const preview = await previewLink(/^https?:\/\//i.test(url) ? url : `https://${url}`);
+    res.json({ ...preview, url: amazon.withPartnerTag(preview.url) });
   } catch (error) {
     // Many stores block automatic reads; the couple can still fill it in.
     res.status(422).json({ error: `We couldn't read that page: ${error.message} You can fill in the details yourself.` });
+  }
+});
+
+router.get('/mine/amazon/search', requireOwner, async (req, res) => {
+  if (!amazon.isEnabled()) return res.json({ enabled: false, items: [] });
+  const q = clean(req.query.q, 120);
+  if (!q) return res.json({ enabled: true, items: [] });
+  try {
+    const items = await amazon.searchAmazon(q, { page: Number(req.query.page) || 1 });
+    res.json({ enabled: true, items, checkedAt: new Date().toISOString() });
+  } catch (error) {
+    console.error('Amazon search failed:', error.message);
+    res.status(502).json({ enabled: true, items: [], error: "Amazon search isn't answering right now. You can still paste a link." });
   }
 });
 
