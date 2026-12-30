@@ -4,11 +4,12 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { deleteDoc, doc, getDoc } from "firebase/firestore";
+import { collection, deleteDoc, doc, getDoc, getDocs } from "firebase/firestore";
+import { deleteObject, listAll, ref, type StorageReference } from "firebase/storage";
 import { deleteUser, sendPasswordResetEmail, signOut } from "firebase/auth";
 import { toast } from "react-toastify";
 import { KeyRound, LogOut, Trash2 } from "lucide-react";
-import { auth, db } from "@/lib/firebaseConfig";
+import { auth, db, storage } from "@/lib/firebaseConfig";
 import { useAuth } from "@/context/AuthContext";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -17,6 +18,13 @@ import AccountShell from "@/components/dashboard/AccountShell";
 
 // Firebase only deletes accounts that signed in recently.
 const RECENT_SIGN_IN_MS = 5 * 60 * 1000;
+
+// Deletes every uploaded photo under a Storage folder (best effort).
+async function deleteFolder(folder: StorageReference): Promise<void> {
+    const { items, prefixes } = await listAll(folder);
+    await Promise.all(items.map((item) => deleteObject(item).catch(() => undefined)));
+    await Promise.all(prefixes.map((sub) => deleteFolder(sub).catch(() => undefined)));
+}
 
 export default function AccountPage() {
     const { user, loading } = useAuth();
@@ -65,6 +73,9 @@ export default function AccountPage() {
         try {
             // The wedding goes first, so the site and RSVPs stop at once.
             await deleteDoc(doc(db, "weddingApps", user.uid)).catch(() => undefined);
+            const guests = await getDocs(collection(db, "weddingApps", user.uid, "guests")).catch(() => null);
+            await Promise.all((guests?.docs ?? []).map((g) => deleteDoc(g.ref).catch(() => undefined)));
+            await deleteFolder(ref(storage, `weddingApps/${user.uid}`)).catch(() => undefined);
             await deleteDoc(doc(db, "users", user.uid)).catch(() => undefined);
             await deleteUser(user);
             router.push("/");
@@ -97,7 +108,7 @@ export default function AccountPage() {
                     </Button>
                 </Card>
 
-                <Card title="Delete account" description="Removes your account and takes your wedding site offline. This can't be undone.">
+                <Card title="Delete account" description="Removes your account, your wedding site and app, your guest list and RSVPs, and your photos. This can't be undone.">
                     <Button variant="outline" className="border-destructive/40 text-destructive hover:bg-destructive/5" onClick={() => setConfirmDelete(true)}>
                         <Trash2 /> Delete my account
                     </Button>
@@ -109,7 +120,7 @@ export default function AccountPage() {
                     <DialogHeader>
                         <DialogTitle>Delete your account?</DialogTitle>
                         <DialogDescription>
-                            Your wedding site, guest app access and saved details will be removed. Guests won&rsquo;t be able to RSVP. This can&rsquo;t be undone.
+                            Your wedding site and app, guest list and RSVPs, and uploaded photos will be deleted. Guests won&rsquo;t be able to RSVP. This can&rsquo;t be undone.
                         </DialogDescription>
                     </DialogHeader>
                     <DialogFooter>

@@ -335,7 +335,11 @@ class WeddingConfig {
       enableEventNotification: data['enableEventNotification'] as bool? ?? false,
       enablePlannerUpdates: data['enablePlannerUpdates'] as bool? ?? false,
       notifications: parseList('notifications', WeddingNotification.fromMap),
-      isPublished: data['isPublished'] as bool? ?? false,
+      // Same rule as the website and backend: an explicit isPublished wins;
+      // weddings saved before that flag existed are live once completed.
+      isPublished: data['isPublished'] is bool
+          ? data['isPublished'] as bool
+          : (data['formCompleted'] == true || data['isSubmitted'] == true),
     );
   }
 

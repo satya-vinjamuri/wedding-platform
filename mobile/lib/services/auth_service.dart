@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_storage/firebase_storage.dart';
 
 /// Thin wrapper around Firebase Auth for the couple/owner login path.
 ///
@@ -90,6 +91,56 @@ class AuthService {
   }
 
   Future<void> signOut() => _auth.signOut();
+
+  /// Permanently deletes the signed-in couple's account, as the web Account
+  /// page does: the wedding (so the site and RSVPs stop at once), its guest
+  /// list and photos, the profile, then the login itself.
+  ///
+  /// Firebase only deletes logins that signed in recently, so the couple
+  /// re-enters their password first. Throws [AuthException] on failure.
+  Future<void> deleteAccount(String password) async {
+    final user = _auth.currentUser;
+    if (user == null || user.email == null) {
+      throw const AuthException('Please log in again, then delete your account.');
+    }
+    try {
+      await user.reauthenticateWithCredential(
+        EmailAuthProvider.credential(email: user.email!, password: password),
+      );
+    } on FirebaseAuthException catch (e) {
+      throw AuthException(_messageForCode(e.code));
+    }
+
+    final uid = user.uid;
+    final wedding = _firestore.collection('weddingApps').doc(uid);
+    await wedding.delete().catchError((_) {});
+    try {
+      final guests = await wedding.collection('guests').get();
+      for (final g in guests.docs) {
+        await g.reference.delete();
+      }
+    } catch (_) {}
+    await _deleteFolder(FirebaseStorage.instance.ref('weddingApps/$uid'));
+    await _firestore.collection('users').doc(uid).delete().catchError((_) {});
+
+    try {
+      await user.delete();
+    } on FirebaseAuthException catch (e) {
+      throw AuthException(_messageForCode(e.code));
+    }
+  }
+
+  Future<void> _deleteFolder(Reference folder) async {
+    try {
+      final list = await folder.listAll();
+      for (final item in list.items) {
+        await item.delete().catchError((_) {});
+      }
+      for (final sub in list.prefixes) {
+        await _deleteFolder(sub);
+      }
+    } catch (_) {}
+  }
 
   String _messageForCode(String code) {
     switch (code) {

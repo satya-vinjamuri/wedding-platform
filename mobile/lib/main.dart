@@ -49,7 +49,7 @@ class WeddingApp extends StatelessWidget {
     final config = configProvider.config;
 
     return MaterialApp(
-      title: config?.appName ?? 'WeddingApp',
+      title: config?.appName ?? 'WedDesigner',
       theme: config != null
           ? WeddingTheme.buildFrom(config)
           : WeddingTheme.defaultTheme(),
@@ -192,8 +192,11 @@ class _AuthGateState extends State<AuthGate> {
         _isAdmin = storedAdmin;
       });
     } else {
-      final prefs2 = await SharedPreferences.getInstance();
-      await prefs2.clear();
+      // Session expired: forget only the password session. Keep the saved
+      // wedding code (and anything else) so the guest lands back here.
+      await prefs.remove('isAuthenticated');
+      await prefs.remove('isAdmin');
+      await prefs.remove('authTimestamp');
     }
   }
 
