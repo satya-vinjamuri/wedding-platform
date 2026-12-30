@@ -100,7 +100,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           elevation: 0,
                         ),
                         child: Text(
-                          'Find Wedding',
+                          "I'm a guest",
                           style: GoogleFonts.inter(
                             fontSize: 15,
                             fontWeight: FontWeight.w600,
@@ -114,7 +114,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       width: double.infinity,
                       child: OutlinedButton(
                         onPressed: () => Navigator.of(context).push(
-                          MaterialPageRoute(builder: (_) => const LoginScreen()),
+                          MaterialPageRoute(builder: (_) => const LoginScreen(forCouple: true)),
                         ),
                         style: OutlinedButton.styleFrom(
                           foregroundColor: _titleColor,
@@ -125,13 +125,24 @@ class _HomeScreenState extends State<HomeScreen> {
                           ),
                         ),
                         child: Text(
-                          'Log In',
+                          "We're the couple",
                           style: GoogleFonts.inter(
                             fontSize: 15,
                             fontWeight: FontWeight.w600,
                             letterSpacing: 0.3,
                           ),
                         ),
+                      ),
+                    ),
+                    const SizedBox(height: 18),
+                    TextButton(
+                      onPressed: () => Navigator.of(context).push(
+                        MaterialPageRoute(builder: (_) => const LoginScreen(forCouple: false)),
+                      ),
+                      child: Text(
+                        'Invited to help, or in the wedding party? Sign in',
+                        textAlign: TextAlign.center,
+                        style: GoogleFonts.inter(fontSize: 13, color: _taglineColor, decoration: TextDecoration.underline),
                       ),
                     ),
                   ],

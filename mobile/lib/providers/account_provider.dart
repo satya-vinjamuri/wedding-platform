@@ -67,6 +67,15 @@ class AccountProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Signs in with Google. Throws [AuthException] or [GoogleSignInCancelled].
+  Future<void> signInWithGoogle() async {
+    _user = await _auth.signInWithGoogle();
+    _selected = null;
+    await refresh();
+    if (_weddings.length == 1) _selected = _weddings.first;
+    notifyListeners();
+  }
+
   Future<void> signUp({required String email, required String password, required String name}) =>
       _auth.signup(email: email, password: password, name: name);
 

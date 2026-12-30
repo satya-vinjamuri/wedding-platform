@@ -5,12 +5,15 @@ import 'package:provider/provider.dart';
 import '../providers/account_provider.dart';
 import '../services/auth_service.dart';
 
-/// Login/signup for everyone with an account: couples, the wedding party,
-/// guests and vendors. After logging in they see their weddings. Uses the
-/// same Firebase Auth project as weddesigner.io, so an account created on
-/// the web works here unmodified.
+/// Login/signup for everyone with an account. The couple log in here to
+/// build their wedding ([forCouple]); guests, the wedding party and vendors
+/// who were sent an invitation code sign in here to join. After logging in
+/// they see their weddings. Same Firebase Auth project as weddesigner.io, so
+/// an account made on the web (email or Google) works here unmodified.
 class LoginScreen extends StatefulWidget {
-  const LoginScreen({super.key});
+  const LoginScreen({super.key, this.forCouple = true});
+
+  final bool forCouple;
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
@@ -88,8 +91,30 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
+  Future<void> _google() async {
+    if (_isSubmitting) return;
+    setState(() {
+      _error = null;
+      _info = null;
+      _isSubmitting = true;
+    });
+    try {
+      await context.read<AccountProvider>().signInWithGoogle();
+      if (mounted) Navigator.of(context).popUntil((route) => route.isFirst);
+    } on GoogleSignInCancelled {
+      // They closed Google's sheet: nothing to say.
+    } on AuthException catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    } catch (e) {
+      if (mounted) setState(() => _error = 'Something went wrong. Please try again.');
+    } finally {
+      if (mounted) setState(() => _isSubmitting = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final couple = widget.forCouple;
     return Scaffold(
       backgroundColor: const Color(0xFFF7F5F1),
       body: SafeArea(
@@ -100,7 +125,11 @@ class _LoginScreenState extends State<LoginScreen> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  _isSignup ? 'Create your account' : 'Welcome back',
+                  _isSignup
+                      ? 'Create your account'
+                      : couple
+                          ? 'Couple log in'
+                          : 'Sign in to join a wedding',
                   style: GoogleFonts.playfairDisplay(
                     fontSize: 26,
                     fontWeight: FontWeight.bold,
@@ -109,12 +138,38 @@ class _LoginScreenState extends State<LoginScreen> {
                 const SizedBox(height: 8),
                 Text(
                   _isSignup
-                      ? 'For couples, the wedding party, guests and vendors. One account works for every wedding you are part of.'
-                      : 'Log in with your WedDesigner account (the same one as on weddesigner.io).',
+                      ? 'One account works for every wedding you are part of.'
+                      : couple
+                          ? 'Build and manage your wedding. Use the same account as on weddesigner.io.'
+                          : 'Got an invitation code from the couple? Sign in or sign up, then enter it.',
                   style: GoogleFonts.merriweather(fontSize: 14, color: Colors.grey[600]),
                   textAlign: TextAlign.center,
                 ),
                 const SizedBox(height: 28),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    onPressed: _isSubmitting ? null : _google,
+                    icon: const Text('G', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: Color(0xFF4285F4))),
+                    label: const Text('Continue with Google'),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: Colors.black87,
+                      backgroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      side: const BorderSide(color: Color(0xFFDADCE0)),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 18),
+                Row(children: [
+                  const Expanded(child: Divider()),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    child: Text('or with email', style: TextStyle(color: Colors.grey[600], fontSize: 13)),
+                  ),
+                  const Expanded(child: Divider()),
+                ]),
+                const SizedBox(height: 18),
                 if (_isSignup) ...[
                   TextField(
                     controller: _nameController,
