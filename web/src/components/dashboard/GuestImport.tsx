@@ -22,6 +22,9 @@ import {
     type ImportEvent,
 } from '@/lib/guestImport';
 
+// Rows of sample cells sent for column matching.
+const SAMPLE_ROWS = 3;
+
 interface Props {
     open: boolean;
     onOpenChange: (open: boolean) => void;
@@ -38,6 +41,10 @@ export default function GuestImport({ open, onOpenChange, weddingEvents, onImpor
     const [reading, setReading] = useState(false);
     const [importing, setImporting] = useState(false);
     const [error, setError] = useState('');
+    // Smarter matches from the backend (Claude's small model), when it's set up.
+    const [matching, setMatching] = useState(false);
+    const matchRun = useRef(0);
+    const touched = useRef(false);
 
     const mapping = headers.length > 0;
     const invitations = useMemo(() => (mapping ? buildInvitations(rows, roles, weddingEvents) : []), [mapping, rows, roles, weddingEvents]);
@@ -45,6 +52,9 @@ export default function GuestImport({ open, onOpenChange, weddingEvents, onImpor
     const hasNames = roles.some((r) => r === 'name' || r === 'first' || r === 'last' || r === 'members' || r === 'household');
 
     const reset = () => {
+        matchRun.current++;
+        touched.current = false;
+        setMatching(false);
         setFileName('');
         setHeaders([]);
         setRows([]);
@@ -72,11 +82,41 @@ export default function GuestImport({ open, onOpenChange, weddingEvents, onImpor
             setFileName(file.name);
             setHeaders(head);
             setRows(body);
-            setRoles(guessColumns(head, body, weddingEvents));
+            const guess = guessColumns(head, body, weddingEvents);
+            setRoles(guess);
+            touched.current = false;
+            void smartMatch(head, body, guess);
         } catch (err) {
             setError(err instanceof Error ? err.message : "We couldn't read that file.");
         }
         setReading(false);
+    };
+
+    // Sends only the headings and the first few rows' cells, never the whole
+    // list. Keeps the heading-based guesses if this is off, fails, or the
+    // couple has already changed a match.
+    const smartMatch = async (head: string[], body: string[][], guess: ColumnRole[]) => {
+        const run = ++matchRun.current;
+        setMatching(true);
+        try {
+            const samples = body.filter((r) => r.some(Boolean)).slice(0, SAMPLE_ROWS);
+            const res = await authedFetch('/api/rsvp/import-columns', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ headers: head, samples, events: weddingEvents.map((e) => ({ id: e.id, name: e.name })) }),
+            });
+            const data = await res.json().catch(() => ({}));
+            if (run !== matchRun.current || touched.current || !res.ok || !Array.isArray(data.roles)) return;
+            const known = (r: unknown): r is ColumnRole =>
+                typeof r === 'string' && (r in ROLE_LABELS || weddingEvents.some((e) => r === `event:${e.id}`));
+            const smart: (ColumnRole | null)[] = head.map((_, i) => (known(data.roles[i]) ? data.roles[i] : null));
+            const taken = new Set(smart.filter((r) => r && r !== 'ignore' && !r.startsWith('event:')));
+            setRoles(smart.map((r, i) => r ?? (taken.has(guess[i]) ? 'ignore' : guess[i])));
+        } catch {
+            // Keep the heading-based guesses.
+        } finally {
+            if (run === matchRun.current) setMatching(false);
+        }
     };
 
     const runImport = async () => {
@@ -115,7 +155,9 @@ export default function GuestImport({ open, onOpenChange, weddingEvents, onImpor
                     <DialogTitle>Import your guest list</DialogTitle>
                     <DialogDescription>
                         {mapping
-                            ? `We matched the columns in ${fileName}. Check each one, then import.`
+                            ? matching
+                                ? `Matching the columns in ${fileName}…`
+                                : `We matched the columns in ${fileName}. Check each one, then import.`
                             : 'Upload the list you already have, from Excel, Google Sheets or Numbers. Any column layout works.'}
                     </DialogDescription>
                 </DialogHeader>
@@ -180,7 +222,10 @@ export default function GuestImport({ open, onOpenChange, weddingEvents, onImpor
                                                 <Select
                                                     aria-label={`What ${h} holds`}
                                                     value={roles[i]}
-                                                    onChange={(e) => setRoles((prev) => prev.map((r, n) => (n === i ? (e.target.value as ColumnRole) : r)))}
+                                                    onChange={(e) => {
+                                                        touched.current = true;
+                                                        setRoles((prev) => prev.map((r, n) => (n === i ? (e.target.value as ColumnRole) : r)));
+                                                    }}
                                                 >
                                                     {Object.entries(ROLE_LABELS).map(([value, label]) => (
                                                         <option key={value} value={value}>

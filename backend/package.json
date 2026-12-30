@@ -3,13 +3,14 @@
   "version": "1.0.0",
   "main": "index.js",
   "scripts": {
-    "test": "node test/rsvp-routes.test.js && node test/rsvp-households.test.js && node test/registry.test.js && node test/amazon.test.js && node test/payments.test.js"
+    "test": "node test/rsvp-routes.test.js && node test/rsvp-households.test.js && node test/registry.test.js && node test/amazon.test.js && node test/payments.test.js && node test/column-match.test.js"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "description": "",
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
     "axios": "^1.11.0",
     "cors": "^2.8.5",
     "dotenv": "^16.5.0",

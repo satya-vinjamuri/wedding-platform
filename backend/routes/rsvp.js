@@ -3,6 +3,7 @@ const router = express.Router();
 const admin = require('firebase-admin');
 const db = require('../firebase/firebase'); // also initializes firebase-admin
 const { canEditWedding, roleInWedding } = require('../lib/roles');
+const columnMatch = require('../lib/columnMatch');
 const {
   normalizeName,
   nameMatches,
@@ -523,6 +524,19 @@ function guestFields(input, existing) {
 }
 
 // GET /mine/guests — the full guest list.
+// Guest spreadsheet import: which column holds what, from Claude's small
+// model. The page sends only the headings and a few sample cells (and the
+// server cuts them down again in lib/columnMatch.js); the couple confirms
+// every match. Off without ANTHROPIC_API_KEY: the page keeps its own guesses.
+router.post('/mine/import/columns', requireOwner, async (req, res) => {
+  const { headers, samples, events } = req.body || {};
+  if (!Array.isArray(headers) || headers.length === 0) {
+    return res.status(400).json({ error: 'Column headings are required.' });
+  }
+  const result = await columnMatch.matchColumns({ headers, samples, events });
+  res.json(result);
+});
+
 router.get('/:slug/guests', requireOwner, async (req, res) => {
   try {
     const snapshot = await req.guestsRef.get();
