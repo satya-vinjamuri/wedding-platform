@@ -41,8 +41,11 @@ export default function Dashboard() {
     const [form, setForm] = useState<FormState>(defaultFormState);
     const [savedSnapshot, setSavedSnapshot] = useState(() => snapshotOf(defaultFormState));
     const [saving, setSaving] = useState(false);
-    // The wedding code as last saved to Firestore (the guest list lives under it).
+    // The wedding code as last saved to Firestore (used for the site link).
     const [savedSlug, setSavedSlug] = useState("");
+    // Whether the wedding has been saved at least once. The guest list lives
+    // under the wedding itself, not its code, so this is all Guests needs.
+    const [weddingSaved, setWeddingSaved] = useState(false);
     const [activeKey, setActiveKey] = useState("appInfo");
 
     const items = useMemo(() => getSidebarItems(form), [form]);
@@ -59,6 +62,7 @@ export default function Dashboard() {
                     setForm(loaded);
                     setSavedSnapshot(snapshotOf(loaded));
                     setSavedSlug(data.websiteSlug || "");
+                    setWeddingSaved(true);
                 }
             } catch (err) {
                 console.error("Failed to load form:", err);
@@ -85,6 +89,7 @@ export default function Dashboard() {
         if (success) {
             setSavedSnapshot(snapshotOf(toSave));
             setSavedSlug(code);
+            setWeddingSaved(true);
             toast.success("Saved");
         } else {
             toast.error("Saving failed. Please try again.");
@@ -166,7 +171,7 @@ export default function Dashboard() {
             {activeKey === "travel" && <Travel form={form} setForm={setForm} {...nav} />}
             {activeKey === "registry" && <Registry form={form} setForm={setForm} {...nav} />}
             {activeKey === "settings" && <Settings form={form} handleChange={handleChange} {...nav} />}
-            {activeKey === "guests" && <GuestsStep form={form} savedSlug={savedSlug} {...nav} />}
+            {activeKey === "guests" && <GuestsStep form={form} savedSlug={savedSlug} weddingSaved={weddingSaved} {...nav} />}
             {activeKey === "themes" && <Themes form={form} handleChange={handleChange} {...nav} />}
             {activeKey === "preview" && (
                 <Preview
@@ -179,6 +184,7 @@ export default function Dashboard() {
                         setForm(published);
                         setSavedSnapshot(snapshotOf(published));
                         setSavedSlug(slug);
+                        setWeddingSaved(true);
                     }}
                     onUnpublished={() => {
                         setForm((prev) => ({ ...prev, isPublished: false }));

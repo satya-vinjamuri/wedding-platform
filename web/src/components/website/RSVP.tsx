@@ -54,7 +54,7 @@ function formatWhen(event: InvitedEvent) {
     return parts.join(' · ');
 }
 
-export default function RSVPForm({ slug }: { slug: string }) {
+export default function RSVPForm({ weddingId }: { weddingId: string }) {
     const [name, setName] = useState('');
     const [phone, setPhone] = useState('');
     const [statusMessage, setStatusMessage] = useState('');
@@ -86,7 +86,7 @@ export default function RSVPForm({ slug }: { slug: string }) {
         setStatusMessage('');
         try {
             const res = await fetch(
-                `/api/rsvp/lookup?slug=${encodeURIComponent(slug)}&name=${encodeURIComponent(name.trim())}&phone=${encodeURIComponent(phone.trim())}`
+                `/api/rsvp/lookup?weddingId=${encodeURIComponent(weddingId)}&name=${encodeURIComponent(name.trim())}&phone=${encodeURIComponent(phone.trim())}`
             );
             const data = await res.json().catch(() => ({}));
             if (!res.ok) {
@@ -114,7 +114,7 @@ export default function RSVPForm({ slug }: { slug: string }) {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
-                    slug,
+                    weddingId,
                     guestId: guest.id,
                     eventResponses: choices,
                     guestsAttending: anyYes ? guestCount : 0,

@@ -19,6 +19,7 @@ type EventSummaryItem = {
 type Props = {
     form: FormState;
     savedSlug: string;
+    weddingSaved: boolean;
     goNext: () => void;
     goBack: () => void;
 };
@@ -26,7 +27,7 @@ type Props = {
 // Dashboard step for the guest list and RSVP counts. Guests are stored under
 // the wedding found by its saved wedding code, so the code has to be saved
 // before guests can be added.
-export default function GuestsStep({ form, savedSlug, goNext, goBack }: Props) {
+export default function GuestsStep({ form, savedSlug, weddingSaved, goNext, goBack }: Props) {
     // Guests can be invited to any event on the schedule, including one side's.
     const events = [
         ...(form.weddingEvents || []).map((e) => ({ id: e.id, name: e.name })),
@@ -36,15 +37,15 @@ export default function GuestsStep({ form, savedSlug, goNext, goBack }: Props) {
     const [eventSummary, setEventSummary] = useState<EventSummaryItem[]>([]);
 
     const refreshRSVP = useCallback(async () => {
-        if (!savedSlug) return;
+        if (!weddingSaved) return;
         try {
-            const res = await authedFetch(`/api/rsvp/summary?slug=${encodeURIComponent(savedSlug)}`);
+            const res = await authedFetch('/api/rsvp/summary');
             const data = await res.json();
             setEventSummary(data.summary || []);
         } catch (err) {
             console.error("Error fetching RSVP summary:", err);
         }
-    }, [savedSlug]);
+    }, [weddingSaved]);
 
     useEffect(() => {
         refreshRSVP();
@@ -52,7 +53,7 @@ export default function GuestsStep({ form, savedSlug, goNext, goBack }: Props) {
 
     return (
         <div>
-            {savedSlug ? (
+            {weddingSaved ? (
                 <GuestManager slug={savedSlug} weddingEvents={events} eventSummary={eventSummary} refreshRSVP={refreshRSVP} />
             ) : (
                 <>
@@ -60,8 +61,8 @@ export default function GuestsStep({ form, savedSlug, goNext, goBack }: Props) {
                     <Card>
                         <EmptyState
                             icon={<KeyRound size={20} />}
-                            title="Save your wedding code first"
-                            description="Your guest list is kept under your wedding code. Choose one on Getting started, then press Save at the top of the page."
+                            title="Save your wedding first"
+                            description="Press Save at the top of the page, then add your guests here. Your guest list stays with your wedding even if you change its code later."
                         />
                     </Card>
                 </>

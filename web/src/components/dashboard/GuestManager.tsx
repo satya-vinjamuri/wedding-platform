@@ -112,11 +112,10 @@ export default function GuestManager({ eventSummary, slug, weddingEvents, refres
     const fileInput = useRef<HTMLInputElement>(null);
 
     const fetchGuests = async () => {
-        if (!slug) return;
         setLoading(true);
         setLoadError('');
         try {
-            const res = await authedFetch(`/api/rsvp/guests?slug=${encodeURIComponent(slug)}`);
+            const res = await authedFetch('/api/rsvp/guests');
             if (!res.ok) throw new Error(`HTTP ${res.status}`);
             const data = await res.json();
             setGuests(data.guests || []);
@@ -132,7 +131,7 @@ export default function GuestManager({ eventSummary, slug, weddingEvents, refres
     useEffect(() => {
         fetchGuests();
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [slug]);
+    }, []);
 
     const allEventIds = weddingEvents.map((e) => e.id);
     const eventLabel = (id: string) => {
@@ -158,7 +157,7 @@ export default function GuestManager({ eventSummary, slug, weddingEvents, refres
 
         setSaving(true);
         try {
-            const body = { slug, name, phone, allowedGuests: draft.allowedGuests, invitedEvents: draft.invitedEvents };
+            const body = { name, phone, allowedGuests: draft.allowedGuests, invitedEvents: draft.invitedEvents };
             const res = draft.id
                 ? await authedFetch(`/api/rsvp/guests/${draft.id}`, {
                       method: 'PATCH',
@@ -168,7 +167,7 @@ export default function GuestManager({ eventSummary, slug, weddingEvents, refres
                 : await authedFetch('/api/rsvp/guests', {
                       method: 'POST',
                       headers: { 'Content-Type': 'application/json' },
-                      body: JSON.stringify({ slug, guests: [{ name, phone, allowedGuests: draft.allowedGuests, invitedEvents: draft.invitedEvents }] }),
+                      body: JSON.stringify({ guests: [{ name, phone, allowedGuests: draft.allowedGuests, invitedEvents: draft.invitedEvents }] }),
                   });
             if (!res.ok) throw new Error(`HTTP ${res.status}`);
             toast.success(draft.id ? `Updated ${name}` : `Added ${name}`);
@@ -185,7 +184,7 @@ export default function GuestManager({ eventSummary, slug, weddingEvents, refres
     const removeGuest = async (guest: Guest) => {
         if (!window.confirm(`Remove ${guest.name} from the guest list?`)) return;
         try {
-            const res = await authedFetch(`/api/rsvp/guests/${guest.id}?slug=${encodeURIComponent(slug)}`, { method: 'DELETE' });
+            const res = await authedFetch(`/api/rsvp/guests/${guest.id}`, { method: 'DELETE' });
             if (!res.ok && res.status !== 204) throw new Error(`HTTP ${res.status}`);
             setDraft(null);
             await refreshAll();
@@ -209,7 +208,7 @@ export default function GuestManager({ eventSummary, slug, weddingEvents, refres
                 const res = await authedFetch('/api/rsvp/guests', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ slug, guests: parsed }),
+                    body: JSON.stringify({ guests: parsed }),
                 });
                 if (!res.ok) throw new Error(`HTTP ${res.status}`);
                 toast.success(`Imported ${parsed.length} guest${parsed.length === 1 ? '' : 's'}`);

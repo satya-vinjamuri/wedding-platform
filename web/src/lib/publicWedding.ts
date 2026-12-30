@@ -32,6 +32,8 @@ type Member = { name: string; role: string; relation: string; imageUrl?: string 
 
 export type PublicWedding = {
     slug: string;
+    /** The wedding's fixed id. RSVPs use it, so they survive a change of code. */
+    id: string;
     brideName: string;
     groomName: string;
     weddingDate: string;
@@ -62,6 +64,7 @@ export function publicWedding(slug: string, d: Record<string, unknown>): PublicW
 
     return {
         slug,
+        id: str(d.id),
         brideName: str(d.brideName),
         groomName: str(d.groomName),
         weddingDate: str(d.weddingDate),

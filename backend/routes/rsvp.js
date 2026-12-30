@@ -6,7 +6,7 @@ const db = require('../firebase/firebase'); // also initializes firebase-admin
 // Firestore-backed RSVP API. Replaces the old Google Apps Script /
 // Google Sheets flow — every couple used to share one hardcoded Apps
 // Script URL, distinguished only by a `sheetId` query param. Guests now
-// live at weddingApps/{slug}/guests/{guestId} instead of a spreadsheet.
+// live at weddingApps/{ownerUid}/guests/{guestId} instead of a spreadsheet.
 //
 // Guest doc shape:
 // {
@@ -70,6 +70,18 @@ async function getWedding(slug) {
   return { ref: doc.ref, data: doc.data() || {} };
 }
 
+// The wedding's fixed id (its owner's uid). Guest lists and RSVPs live under
+// it, so anything that finds a wedding this way keeps working when the
+// couple changes their code.
+async function getWeddingById(id) {
+  if (!id || typeof id !== 'string' || id.includes('/')) return null;
+  const doc = await db.collection('weddingApps').doc(id).get();
+  return doc.exists ? { ref: doc.ref, data: doc.data() || {} } : null;
+}
+
+const weddingBySlug = (req) => getWedding(req.params.slug);
+const weddingById = (req) => getWeddingById(req.params.weddingId);
+
 // Published weddings take guest RSVPs. Weddings published before the
 // isPublished flag existed only have formCompleted / isSubmitted.
 function isLive(data) {
@@ -124,10 +136,12 @@ function responseFor(guest, event) {
   return responses[event.id] || responses[event.name] || '';
 }
 
-// Couple-only routes (guest list, guest edits, RSVP summary) must come from
-// the wedding's owner. The web app sends the owner's Firebase ID token; the
-// weddingApps doc id is the owner's uid. Guest-facing routes (lookup, submit)
-// stay public.
+// Couple-only routes (guest list, guest edits, RSVP summary) act on the
+// signed-in owner's own wedding: the weddingApps doc id is the owner's uid,
+// so the wedding comes from the Firebase ID token, never from the code in the
+// URL. (The web app calls these as /api/rsvp/mine/...; older clients still
+// send their code there, which is ignored.) Guest-facing routes (lookup,
+// submit) stay public.
 async function requireOwner(req, res, next) {
   const match = (req.headers.authorization || '').match(/^Bearer (.+)$/);
   if (!match) {
@@ -142,15 +156,11 @@ async function requireOwner(req, res, next) {
   }
 
   try {
-    const wedding = await getWedding(req.params.slug);
-    const weddingRef = wedding ? wedding.ref : null;
-    if (!weddingRef) {
-      return res.status(404).json({ error: 'Wedding not found.' });
+    const wedding = await getWeddingById(decoded.uid);
+    if (!wedding) {
+      return res.status(404).json({ error: 'Save your wedding first, then add guests.' });
     }
-    if (weddingRef.id !== decoded.uid) {
-      return res.status(403).json({ error: 'You do not have access to this wedding.' });
-    }
-    req.guestsRef = weddingRef.collection('guests');
+    req.guestsRef = wedding.ref.collection('guests');
     req.weddingData = wedding.data;
     return next();
   } catch (error) {
@@ -193,9 +203,9 @@ function guestInvitation(doc, events) {
   };
 }
 
-// GET /api/rsvp/:slug/lookup?name=&phone=
-router.get('/:slug/lookup', async (req, res) => {
-  const { slug } = req.params;
+// GET /api/rsvp/w/:weddingId/lookup?name=&phone=   (website: by fixed id)
+// GET /api/rsvp/:slug/lookup?name=&phone=           (mobile app: by code)
+const lookupRoute = (findWedding) => async (req, res) => {
   const name = (req.query.name || '').toString();
   const phone = phoneKey(req.query.phone);
 
@@ -204,7 +214,7 @@ router.get('/:slug/lookup', async (req, res) => {
   }
 
   try {
-    const wedding = await getWedding(slug);
+    const wedding = await findWedding(req);
     if (!wedding || !isLive(wedding.data)) {
       return res.status(404).json({ error: "We couldn't find this wedding. Check the code with the couple." });
     }
@@ -229,12 +239,14 @@ router.get('/:slug/lookup', async (req, res) => {
     console.error('Error looking up guest:', error);
     return res.status(500).json({ error: 'Failed to look up guest.' });
   }
-});
+};
+router.get('/w/:weddingId/lookup', lookupRoute(weddingById));
+router.get('/:slug/lookup', lookupRoute(weddingBySlug));
 
-// POST /api/rsvp/:slug/submit
+// POST /api/rsvp/w/:weddingId/submit   (website: by fixed id)
+// POST /api/rsvp/:slug/submit           (mobile app: by code)
 // body: { guestId, eventResponses: { [eventId or eventName]: 'yes'|'no' }, guestsAttending, smsOptIn }
-router.post('/:slug/submit', async (req, res) => {
-  const { slug } = req.params;
+const submitRoute = (findWedding) => async (req, res) => {
   const { guestId, eventResponses, guestsAttending, smsOptIn } = req.body || {};
 
   if (!guestId) {
@@ -242,7 +254,7 @@ router.post('/:slug/submit', async (req, res) => {
   }
 
   try {
-    const wedding = await getWedding(slug);
+    const wedding = await findWedding(req);
     if (!wedding || !isLive(wedding.data)) {
       return res.status(404).json({ error: 'This wedding is not taking RSVPs.' });
     }
@@ -284,7 +296,9 @@ router.post('/:slug/submit', async (req, res) => {
     console.error('Error submitting RSVP:', error);
     return res.status(500).json({ error: 'Failed to submit RSVP.' });
   }
-});
+};
+router.post('/w/:weddingId/submit', submitRoute(weddingById));
+router.post('/:slug/submit', submitRoute(weddingBySlug));
 
 // GET /api/rsvp/:slug/guests — full guest list, for the couple's admin dashboard.
 router.get('/:slug/guests', requireOwner, async (req, res) => {

@@ -1,7 +1,8 @@
 // /app/api/rsvp/guests/[guestId]/route.ts
 //
 // Edit or delete a single guest. Proxies to the backend's
-// /api/rsvp/:slug/guests/:guestId (PATCH/DELETE).
+// /api/rsvp/mine/guests/:guestId (PATCH/DELETE): the couple's own wedding,
+// found from their sign-in.
 
 import { NextRequest, NextResponse } from 'next/server';
 import { BACKEND_BASE_URL, ownerAuthHeaders } from '@/lib/backendApi';
@@ -9,15 +10,11 @@ import { BACKEND_BASE_URL, ownerAuthHeaders } from '@/lib/backendApi';
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ guestId: string }> }) {
     const { guestId } = await params;
     const body = await req.json();
-    const { slug, ...updates } = body || {};
-
-    if (!slug) {
-        return NextResponse.json({ error: 'slug is required' }, { status: 400 });
-    }
+    const updates = body || {};
 
     try {
         const res = await fetch(
-            `${BACKEND_BASE_URL}/api/rsvp/${encodeURIComponent(slug)}/guests/${encodeURIComponent(guestId)}`,
+            `${BACKEND_BASE_URL}/api/rsvp/mine/guests/${encodeURIComponent(guestId)}`,
             {
                 method: 'PATCH',
                 headers: ownerAuthHeaders(req, { 'Content-Type': 'application/json' }),
@@ -26,22 +23,16 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ gu
         );
         const data = await res.json();
         return NextResponse.json(data, { status: res.status });
-    } catch (error) {
+    } catch {
         return NextResponse.json({ error: 'Failed to update guest.' }, { status: 500 });
     }
 }
 
 export async function DELETE(req: NextRequest, { params }: { params: Promise<{ guestId: string }> }) {
     const { guestId } = await params;
-    const slug = req.nextUrl.searchParams.get('slug');
-
-    if (!slug) {
-        return NextResponse.json({ error: 'slug is required' }, { status: 400 });
-    }
-
     try {
         const res = await fetch(
-            `${BACKEND_BASE_URL}/api/rsvp/${encodeURIComponent(slug)}/guests/${encodeURIComponent(guestId)}`,
+            `${BACKEND_BASE_URL}/api/rsvp/mine/guests/${encodeURIComponent(guestId)}`,
             { method: 'DELETE', headers: ownerAuthHeaders(req) }
         );
 
@@ -51,7 +42,7 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ g
 
         const data = await res.json();
         return NextResponse.json(data, { status: res.status });
-    } catch (error) {
+    } catch {
         return NextResponse.json({ error: 'Failed to delete guest.' }, { status: 500 });
     }
 }
