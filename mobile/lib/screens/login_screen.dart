@@ -2,12 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 
-import '../providers/wedding_config_provider.dart';
+import '../providers/account_provider.dart';
 import '../services/auth_service.dart';
 
-/// Couple login/signup screen — the "continue building on mobile" entry
-/// point. Uses the same Firebase Auth project as weddesigner.io, so an
-/// account created on the web works here unmodified (Phase 2R).
+/// Login/signup for everyone with an account: couples, the wedding party,
+/// guests and vendors. After logging in they see their weddings. Uses the
+/// same Firebase Auth project as weddesigner.io, so an account created on
+/// the web works here unmodified.
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
 
@@ -55,11 +56,11 @@ class _LoginScreenState extends State<LoginScreen> {
     }
 
     setState(() => _isSubmitting = true);
-    final provider = context.read<WeddingConfigProvider>();
+    final account = context.read<AccountProvider>();
 
     try {
       if (_isSignup) {
-        await provider.signupAsOwner(
+        await account.signUp(
           email: email,
           password: password,
           name: _nameController.text.trim(),
@@ -71,10 +72,9 @@ class _LoginScreenState extends State<LoginScreen> {
               'Please verify, then log in below.';
         });
       } else {
-        await provider.loginAsOwner(email, password);
-        // Provider state now has isOwnerMode=true — pop back to the root
-        // route so AppShell (still mounted underneath) rebuilds and shows
-        // the builder instead of this login screen.
+        await account.signIn(email, password);
+        // Pop back to the root route so AppShell (still mounted underneath)
+        // rebuilds and shows the person's weddings instead of this screen.
         if (mounted) {
           Navigator.of(context).popUntil((route) => route.isFirst);
         }
@@ -109,8 +109,8 @@ class _LoginScreenState extends State<LoginScreen> {
                 const SizedBox(height: 8),
                 Text(
                   _isSignup
-                      ? 'Start building your wedding — you can continue on the web anytime.'
-                      : 'Log in with the same account you used on weddesigner.io.',
+                      ? 'For couples, the wedding party, guests and vendors. One account works for every wedding you are part of.'
+                      : 'Log in with your WedDesigner account (the same one as on weddesigner.io).',
                   style: GoogleFonts.merriweather(fontSize: 14, color: Colors.grey[600]),
                   textAlign: TextAlign.center,
                 ),

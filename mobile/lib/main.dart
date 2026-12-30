@@ -1,5 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
@@ -8,10 +10,12 @@ import 'package:local_auth/local_auth.dart';
 
 import 'common/layout/layout.dart';
 import 'models/wedding_config.dart';
+import 'providers/account_provider.dart';
 import 'providers/wedding_config_provider.dart';
 import 'theme/wedding_theme.dart';
 import 'screens/home_screen.dart';
-import 'screens/builder/builder_shell.dart';
+import 'screens/account/wedding_hub_screen.dart';
+import 'screens/account/wedding_switcher_screen.dart';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Entry point
@@ -24,15 +28,29 @@ void main() async {
   // Requires google-services.json (Android) and GoogleService-Info.plist (iOS)
   // to be placed in their respective platform directories.
   await Firebase.initializeApp();
+  await useLocalEmulatorsIfAsked();
 
   runApp(
     MultiProvider(
       providers: [
         ChangeNotifierProvider(create: (_) => WeddingConfigProvider()),
+        ChangeNotifierProvider(create: (_) => AccountProvider()),
       ],
       child: const WeddingApp(),
     ),
   );
+}
+
+/// For local testing only: `--dart-define=USE_FIREBASE_EMULATORS=true` sends
+/// sign-in and Firestore to the Firebase emulators on this machine instead of
+/// the live project (see tests/firebase/README.md). Off in every normal build.
+const bool useFirebaseEmulators = bool.fromEnvironment('USE_FIREBASE_EMULATORS');
+const String _emulatorHost = String.fromEnvironment('EMULATOR_HOST', defaultValue: 'localhost');
+
+Future<void> useLocalEmulatorsIfAsked() async {
+  if (!useFirebaseEmulators) return;
+  FirebaseFirestore.instance.useFirestoreEmulator(_emulatorHost, 8180);
+  await FirebaseAuth.instance.useAuthEmulator(_emulatorHost, 9199);
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -77,20 +95,23 @@ class _AppShellState extends State<AppShell> {
   @override
   void initState() {
     super.initState();
-    _restoreSession();
+    // After the first frame: restoring notifies the providers this widget
+    // is listening to, which can't happen while it is being built.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _restoreSession());
   }
 
   Future<void> _restoreSession() async {
     final provider = context.read<WeddingConfigProvider>();
+    final account = context.read<AccountProvider>();
 
-    // A logged-in couple takes priority over a remembered guest slug —
-    // if they're signed in, they almost certainly want to keep building,
-    // not view their own wedding as a guest would.
-    final restoredAsOwner = await provider.tryRestoreOwnerSession();
-    if (!restoredAsOwner) {
+    // A signed-in person (couple, wedding party, guest or vendor) takes
+    // priority over a remembered guest code: they get their weddings.
+    await account.init();
+    if (!account.isSignedIn) {
       _restoredSlug = await provider.tryRestoreLastWedding();
     }
 
+    if (!mounted) return;
     setState(() {
       _initialized = true;
     });
@@ -105,20 +126,23 @@ class _AppShellState extends State<AppShell> {
     }
 
     final configProvider = context.watch<WeddingConfigProvider>();
+    final account = context.watch<AccountProvider>();
 
-    // Couple/owner path: skip the guest password gate entirely and go
-    // straight to the in-app builder.
-    if (configProvider.isOwnerMode) {
-      if (configProvider.isLoading) {
-        return const Scaffold(body: Center(child: CircularProgressIndicator()));
-      }
-      if (configProvider.isLoaded && configProvider.config != null) {
-        return BuilderShell(config: configProvider.config!);
-      }
+    // Signed in: the wedding switcher, or the wedding they picked. Their
+    // role there decides what they see (chats, people, editing).
+    if (account.isSignedIn) {
+      final selected = account.selected;
+      if (selected == null) return const WeddingSwitcherScreen();
+      return WeddingHubScreen(
+        key: ValueKey('${selected.weddingId}/${selected.role.wire}'),
+        membership: selected,
+      );
     }
 
-    // Guest path: if a wedding is loaded, go through the password gate.
+    // Guest without an account: opened a wedding by its code; go through
+    // the password gate.
     if (!configProvider.isOwnerMode &&
+        !configProvider.isMemberSession &&
         configProvider.isLoaded &&
         configProvider.config != null) {
       return AuthGate(config: configProvider.config!);

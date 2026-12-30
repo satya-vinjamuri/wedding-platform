@@ -78,6 +78,8 @@ app.use('/api/gallery', galleryRoute); // Server-side proxy for the Drive galler
 // Firestore-backed RSVP API — replaces the old shared Google Apps Script /
 // Google Sheets flow. See routes/rsvp.js.
 app.use('/api/rsvp', rsvpRoute);
+// Roles per wedding and invitations; chats use these. See routes/members.js.
+app.use('/api/members', require('./routes/members'));
 
 console.log('[debug] routes mounted, about to listen');
 const PORT = process.env.PORT || 4000;
