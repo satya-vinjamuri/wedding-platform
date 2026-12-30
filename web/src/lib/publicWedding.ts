@@ -1,6 +1,7 @@
 import { createHash } from "crypto";
 import { BACKEND_BASE_URL } from "@/lib/backendApi";
-import type { EventDetails, RegistryItem } from "@/types/FormState";
+import type { EventDetails, PlaceDetails, RegistryItem } from "@/types/FormState";
+import { placeFor } from "@/lib/travelPlaces";
 
 // Server-side only: loading a wedding for its public site, and deciding what
 // guests may see.
@@ -45,16 +46,26 @@ export type PublicWedding = {
     story: { title: string; paragraph: string; imageUrl: string }[];
     weddingParty: { bride: Member[]; groom: Member[] } | null;
     events: EventDetails[];
-    travel: { venues: string[]; hotels: string[] } | null;
+    travel: { venues: TravelItem[]; hotels: TravelItem[] } | null;
     registries: { label: string; url: string }[];
     registryItems: RegistryItem[];
     faqs: { question: string; answer: string; customQuestion: string }[];
     contacts: { name: string; phone: string; email: string }[];
 };
 
+// A venue or hotel: the couple's text, and the exact place when they picked one.
+export type TravelItem = { text: string; place: PlaceDetails | null };
+
 const str = (v: unknown) => (typeof v === "string" ? v : "");
 const list = <T,>(v: unknown): T[] => (Array.isArray(v) ? (v as T[]) : []);
 const filled = (v: unknown) => typeof v === "string" && v.trim().length > 0;
+
+const travelItems = (entries: unknown, places: unknown): TravelItem[] =>
+    list<string>(entries)
+        .filter(filled)
+        .map((text) => ({ text, place: placeFor(text, list<PlaceDetails | null>(places).filter(isPlace)) }));
+const isPlace = (p: unknown): p is PlaceDetails =>
+    !!p && typeof p === "object" && typeof (p as PlaceDetails).name === "string" && typeof (p as PlaceDetails).placeId === "string";
 
 // Only what the site shows, and only for sections the couple switched on.
 // Passwords, admin settings and the rest of the document never leave the server.
@@ -88,7 +99,7 @@ export function publicWedding(slug: string, d: Record<string, unknown>): PublicW
             : null,
         events: d.enableItinerary === false ? [] : list<EventDetails>(d.weddingEvents).filter((e) => e && filled(e.name)),
         travel: d.enableTravel
-            ? { venues: list<string>(d.venueDetails).filter(filled), hotels: list<string>(d.hotelDetails).filter(filled) }
+            ? { venues: travelItems(d.venueDetails, d.venuePlaces), hotels: travelItems(d.hotelDetails, d.hotelPlaces) }
             : null,
         registries: d.enableRegistry
             ? list<{ label: string; url: string }>(d.registries).filter((r) => filled(r?.url)).map((r) => ({ label: str(r.label), url: str(r.url) }))

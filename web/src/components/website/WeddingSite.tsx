@@ -324,9 +324,19 @@ export default function WeddingSite({ wedding: w, theme, page = "home" }: { wedd
                                 <div key={g.title} className={travel.venues.length && travel.hotels.length ? "" : "md:col-span-2"}>
                                     <h3 className="mb-4 text-sm font-semibold uppercase tracking-[0.2em] opacity-70">{g.title}</h3>
                                     <div className="space-y-4">
-                                        {g.items.map((text, i) => (
+                                        {g.items.map(({ text, place }, i) => (
                                             <div key={i} className="rounded-2xl border p-5" style={cardStyle}>
                                                 <RichLines text={text} />
+                                                {place && (
+                                                    <a
+                                                        href={mapsUrl(place.name, place)}
+                                                        target="_blank"
+                                                        rel="noopener noreferrer"
+                                                        className="mt-3 inline-block text-sm underline underline-offset-4 opacity-80 hover:opacity-100"
+                                                    >
+                                                        Map & directions
+                                                    </a>
+                                                )}
                                             </div>
                                         ))}
                                     </div>

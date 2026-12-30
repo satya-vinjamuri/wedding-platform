@@ -7,6 +7,7 @@ import 'package:flutter_template/our_family.dart';
 import 'package:flutter_template/photo_gallery.dart';
 import 'package:flutter_template/wedding_party.dart';
 import 'package:flutter_template/registry.dart';
+import 'package:flutter_template/travel.dart';
 import 'package:flutter_template/rsvpForm.dart';
 import 'package:flutter_template/providers/wedding_config_provider.dart';
 import 'package:flutter_template/theme/brand.dart';
@@ -54,6 +55,9 @@ class Layout extends StatelessWidget {
       // A gallery tab only when there's a gallery to show.
       if ((config?.enableGallery ?? false) && (config?.galleryDriveUrl.trim().isNotEmpty ?? false))
         _NavItem(icon: Icons.photo_library_outlined, label: 'Photos', screenBuilder: () => const DriveGalleryScreen(), isCurrent: _inside<DriveGalleryScreen>),
+      // Same as the website: a Travel tab only when there's something to show.
+      if (config != null && config.hasTravel)
+        _NavItem(icon: Icons.hotel_outlined, label: 'Travel', screenBuilder: () => const TravelScreen(), isCurrent: _inside<TravelScreen>),
       if (config?.enableRSVP ?? true)
         _NavItem(icon: Icons.mark_email_read_outlined, label: 'RSVP', screenBuilder: () => const RSVPFormScreen(), isCurrent: _inside<RSVPFormScreen>),
       if (config?.enableRegistry ?? false)

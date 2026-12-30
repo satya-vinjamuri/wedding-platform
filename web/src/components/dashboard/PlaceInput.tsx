@@ -19,12 +19,15 @@ export function PlaceInput({
     value,
     place,
     placeholder,
+    searchPlaceholder,
     onChange,
 }: {
     id: string;
     value: string;
     place?: PlaceDetails | null;
     placeholder?: string;
+    /** Placeholder while place search is on; defaults to the placeholder plus "Start typing to search". */
+    searchPlaceholder?: string;
     /** New text, and the picked place (null when typed by hand). */
     onChange: (text: string, place: PlaceDetails | null) => void;
 }) {
@@ -88,7 +91,7 @@ export function PlaceInput({
             <TextInput
                 id={id}
                 value={value}
-                placeholder={placeholder ? `${placeholder}. Start typing to search` : "Start typing to search"}
+                placeholder={searchPlaceholder ?? (placeholder ? `${placeholder}. Start typing to search` : "Start typing to search")}
                 autoComplete="off"
                 role="combobox"
                 aria-expanded={open}

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../models/travel_places.dart';
 import '../../models/wedding_config.dart';
 import '../../providers/wedding_config_provider.dart';
 import '../../services/wedding_config_writer.dart';
@@ -34,10 +35,17 @@ class _TravelEditorState extends State<TravelEditor> {
     final uid = context.read<WeddingConfigProvider>().ownerUid;
     if (uid == null) return;
 
+    List<String> texts(List<TextEditingController> cs) => cs.map((c) => c.text.trim()).where((s) => s.isNotEmpty).toList();
+    final hotels = texts(_hotelControllers);
+    final venues = texts(_venueControllers);
     final updated = widget.config.copyWith(
       enableTravel: _enabled,
-      hotelDetails: _hotelControllers.map((c) => c.text.trim()).where((s) => s.isNotEmpty).toList(),
-      venueDetails: _venueControllers.map((c) => c.text.trim()).where((s) => s.isNotEmpty).toList(),
+      hotelDetails: hotels,
+      venueDetails: venues,
+      // Keep each picked place with its entry (matched by name), so places
+      // follow reordering and removals and drop when an entry is renamed.
+      hotelPlaces: alignTravelPlaces(hotels, widget.config.hotelPlaces),
+      venuePlaces: alignTravelPlaces(venues, widget.config.venuePlaces),
     );
 
     await _writer.saveChanges(uid, widget.config, updated);

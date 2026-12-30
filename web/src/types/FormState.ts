@@ -77,6 +77,9 @@ export interface FormState {
     enableTravel: boolean;
     hotelDetails: string[];
     venueDetails: string[];
+    /** Places picked for hotels and venues, matched to entries by name (see lib/travelPlaces.ts). */
+    hotelPlaces?: (PlaceDetails | null)[];
+    venuePlaces?: (PlaceDetails | null)[];
 
 
     // Settings
