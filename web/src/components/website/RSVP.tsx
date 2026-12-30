@@ -272,7 +272,7 @@ export default function RSVPForm({ weddingId }: { weddingId: string }) {
                     <div className="text-center">
                         <p className="text-xl font-semibold">{invite.name}</p>
                         <p className="mt-1 text-sm text-gray-500">
-                            {invite.deadline ? `Kindly reply by ${formatDeadline(invite.deadline)}.` : 'Let us know who can make it.'}
+                            {members.length > 1 ? 'Reply for each person on your invitation.' : 'Let us know if you can make it.'}
                         </p>
                     </div>
 

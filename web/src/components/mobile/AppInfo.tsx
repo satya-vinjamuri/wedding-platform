@@ -166,7 +166,7 @@ export default function Dashboard() {
             {activeKey === "travel" && <Travel form={form} setForm={setForm} {...nav} />}
             {activeKey === "registry" && <Registry form={form} setForm={setForm} {...nav} />}
             {activeKey === "settings" && <Settings form={form} handleChange={handleChange} {...nav} />}
-            {activeKey === "guests" && <GuestsStep form={form} savedSlug={savedSlug} {...nav} />}
+            {activeKey === "guests" && <GuestsStep form={form} handleChange={handleChange} savedSlug={savedSlug} {...nav} />}
             {activeKey === "themes" && <Themes form={form} handleChange={handleChange} {...nav} />}
             {activeKey === "preview" && (
                 <Preview
