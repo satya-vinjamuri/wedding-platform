@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
+import '../../theme/brand.dart';
 import 'package:provider/provider.dart';
 
 import '../../models/wedding_role.dart';
@@ -57,12 +57,8 @@ class _ChatScreenState extends State<ChatScreen> {
     final uid = context.read<AccountProvider>().uid ?? '';
     final m = widget.membership;
     return Scaffold(
-      backgroundColor: const Color(0xFFF7F5F1),
       appBar: AppBar(
-        backgroundColor: Colors.black,
-        iconTheme: const IconThemeData(color: Colors.white),
-        title: Text(widget.chat.titleFor(m.role, m.coupleName),
-            style: GoogleFonts.playfairDisplay(color: Colors.white, fontWeight: FontWeight.bold)),
+        title: Text(widget.chat.titleFor(m.role, m.coupleName)),
       ),
       body: SafeArea(
         child: Column(children: [
@@ -84,7 +80,7 @@ class _ChatScreenState extends State<ChatScreen> {
                             ? 'Say hello to the couple and the wedding party. Vendors and guests don\'t see this chat.'
                             : 'Only the couple and this vendor see this chat.',
                         textAlign: TextAlign.center,
-                        style: TextStyle(color: Colors.grey[600]),
+                        style: TextStyle(color: Brand.mutedInk),
                       ),
                     ),
                   );
@@ -155,17 +151,17 @@ class MessageBubble extends StatelessWidget {
           margin: EdgeInsets.only(top: showName ? 10 : 3, bottom: 3),
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           decoration: BoxDecoration(
-            color: mine ? Colors.black : Colors.white,
+            color: mine ? Brand.ink : Colors.white,
             borderRadius: BorderRadius.circular(14),
           ),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             if (showName)
               Text(message.senderName,
-                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF8A5A6A))),
-            Text(message.text, style: TextStyle(color: mine ? Colors.white : Colors.black87, fontSize: 15)),
+                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Brand.rose)),
+            Text(message.text, style: TextStyle(color: mine ? Colors.white : Brand.ink, fontSize: 15)),
             if (message.createdAt != null)
               Text(shortTime(message.createdAt!),
-                  style: TextStyle(fontSize: 10, color: mine ? Colors.white60 : Colors.grey[600])),
+                  style: TextStyle(fontSize: 10, color: mine ? Colors.white60 : Brand.mutedInk)),
           ]),
         ),
       ),

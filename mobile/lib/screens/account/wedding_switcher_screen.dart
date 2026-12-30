@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
+import '../../theme/brand.dart';
 import 'package:provider/provider.dart';
 
 import '../../models/wedding_role.dart';
@@ -16,11 +16,8 @@ class WeddingSwitcherScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final account = context.watch<AccountProvider>();
     return Scaffold(
-      backgroundColor: const Color(0xFFF7F5F1),
       appBar: AppBar(
-        backgroundColor: Colors.black,
-        title: Text('Your weddings',
-            style: GoogleFonts.playfairDisplay(color: Colors.white, fontWeight: FontWeight.bold)),
+        title: Text('Your weddings'),
         actions: const [AccountMenuButton()],
       ),
       body: RefreshIndicator(
@@ -73,8 +70,8 @@ class WeddingSwitcherList extends StatelessWidget {
           ),
         if (error != null)
           Card(
-            color: Colors.red[50],
-            child: ListTile(leading: const Icon(Icons.error_outline, color: Colors.red), title: Text(error!)),
+            color: Brand.roseSoft,
+            child: ListTile(leading: const Icon(Icons.error_outline, color: Brand.danger), title: Text(error!)),
           ),
         if (!loading && weddings.isEmpty && error == null)
           Padding(
@@ -83,7 +80,7 @@ class WeddingSwitcherList extends StatelessWidget {
               "You're not in any weddings yet. If a couple sent you an invitation code, "
               'join with it below.',
               textAlign: TextAlign.center,
-              style: GoogleFonts.merriweather(color: Colors.grey[700]),
+              style: TextStyle(color: Brand.mutedInk),
             ),
           ),
         ...weddings.map((w) => _WeddingCard(wedding: w, onTap: () => onOpen(w))),
@@ -93,8 +90,6 @@ class WeddingSwitcherList extends StatelessWidget {
           icon: const Icon(Icons.vpn_key),
           label: const Text('Join a wedding'),
           style: ElevatedButton.styleFrom(
-            backgroundColor: Colors.black,
-            foregroundColor: Colors.white,
             minimumSize: const Size.fromHeight(48),
           ),
         ),
@@ -105,7 +100,7 @@ class WeddingSwitcherList extends StatelessWidget {
             icon: const Icon(Icons.favorite_border),
             label: const Text('Plan our own wedding'),
             style: OutlinedButton.styleFrom(
-              foregroundColor: Colors.black,
+              foregroundColor: Brand.ink,
               minimumSize: const Size.fromHeight(48),
             ),
           ),
@@ -132,7 +127,7 @@ class _WeddingCard extends StatelessWidget {
       child: ListTile(
         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
         title: Text(wedding.title,
-            style: GoogleFonts.playfairDisplay(fontSize: 18, fontWeight: FontWeight.w600)),
+            style: Brand.serif(fontSize: 18, fontWeight: FontWeight.w600)),
         subtitle: Padding(
           padding: const EdgeInsets.only(top: 6),
           child: Wrap(
@@ -141,7 +136,7 @@ class _WeddingCard extends StatelessWidget {
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               RoleChip(role: wedding.role),
-              if (when.isNotEmpty) Text(when, style: TextStyle(color: Colors.grey[700])),
+              if (when.isNotEmpty) Text(when, style: TextStyle(color: Brand.mutedInk)),
             ],
           ),
         ),
@@ -168,7 +163,7 @@ class RoleChip extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(color: _colors[role], borderRadius: BorderRadius.circular(10)),
-      child: Text(role.label, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Colors.black87)),
+      child: Text(role.label, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Brand.ink)),
     );
   }
 }
@@ -230,7 +225,7 @@ class _JoinWeddingDialogState extends State<JoinWeddingDialog> {
           ),
           if (_error != null) ...[
             const SizedBox(height: 8),
-            Text(_error!, style: const TextStyle(color: Colors.red)),
+            Text(_error!, style: const TextStyle(color: Brand.danger)),
           ],
         ],
       ),

@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
+import '../../theme/brand.dart';
 import 'package:provider/provider.dart';
 
 import '../../models/wedding_config.dart';
@@ -49,14 +49,9 @@ class BuilderShell extends StatelessWidget {
     ];
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF7F5F1),
       appBar: AppBar(
-        backgroundColor: Colors.black,
-        iconTheme: const IconThemeData(color: Colors.white),
         title: Text(
-          current.appName.isNotEmpty ? current.appName : 'Build Your Wedding',
-          style: GoogleFonts.playfairDisplay(color: Colors.white, fontWeight: FontWeight.bold),
-        ),
+          current.appName.isNotEmpty ? current.appName : 'Build Your Wedding'),
         actions: [
           const AccountMenuButton(),
         ],
@@ -69,9 +64,9 @@ class BuilderShell extends StatelessWidget {
             const Divider(height: 1),
             ...sections.map(
               (s) => ListTile(
-                leading: Icon(s.icon, color: Colors.black87),
-                title: Text(s.title, style: GoogleFonts.merriweather(fontWeight: FontWeight.w600)),
-                subtitle: Text(s.subtitle, style: GoogleFonts.merriweather(fontSize: 12, color: Colors.grey[600])),
+                leading: Icon(s.icon, color: Brand.ink),
+                title: Text(s.title, style: TextStyle(fontWeight: FontWeight.w600)),
+                subtitle: Text(s.subtitle, style: TextStyle(fontSize: 12, color: Brand.mutedInk)),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: s.builder)),
               ),
@@ -119,7 +114,7 @@ class _PublishBannerState extends State<_PublishBanner> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not update: $e'), backgroundColor: Colors.red),
+          SnackBar(content: Text('Could not update: $e'), backgroundColor: Brand.danger),
         );
       }
     } finally {
@@ -140,7 +135,7 @@ class _PublishBannerState extends State<_PublishBanner> {
       child: Row(
         children: [
           Icon(isPublished ? Icons.check_circle : Icons.hourglass_empty,
-              color: isPublished ? Colors.green[700] : Colors.orange[700]),
+              color: isPublished ? Brand.success : Brand.rose),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
@@ -148,12 +143,12 @@ class _PublishBannerState extends State<_PublishBanner> {
               children: [
                 Text(
                   isPublished ? 'Your wedding is live' : 'Not published yet',
-                  style: GoogleFonts.merriweather(fontWeight: FontWeight.bold),
+                  style: TextStyle(fontWeight: FontWeight.bold),
                 ),
                 if (widget.config.websiteSlug.isNotEmpty)
                   Text(
                     widget.config.websiteSlug,
-                    style: GoogleFonts.merriweather(fontSize: 12, color: Colors.grey[700]),
+                    style: TextStyle(fontSize: 12, color: Brand.mutedInk),
                   ),
               ],
             ),

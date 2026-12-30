@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
+import '../../theme/brand.dart';
 import 'package:provider/provider.dart';
 
 import '../../main.dart' show AdminProvider, WeddingHomePage;
@@ -57,7 +57,7 @@ class _WeddingHubScreenState extends State<WeddingHubScreen> {
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
-            style: TextButton.styleFrom(foregroundColor: Colors.red),
+            style: TextButton.styleFrom(foregroundColor: Brand.danger),
             child: const Text('Leave'),
           ),
         ],
@@ -85,16 +85,13 @@ class _WeddingHubScreenState extends State<WeddingHubScreen> {
     final title = config != null && config.brideName.isNotEmpty ? config.coupleName : m.title;
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF7F5F1),
       appBar: AppBar(
-        backgroundColor: Colors.black,
-        iconTheme: const IconThemeData(color: Colors.white),
         leading: IconButton(
           tooltip: 'Switch wedding',
           icon: const Icon(Icons.swap_horiz),
           onPressed: _switch,
         ),
-        title: Text(title, style: GoogleFonts.playfairDisplay(color: Colors.white, fontWeight: FontWeight.bold)),
+        title: Text(title),
         actions: [
           if (!m.isOwner)
             IconButton(tooltip: 'Leave this wedding', icon: const Icon(Icons.exit_to_app), onPressed: _leave),
@@ -124,7 +121,7 @@ class _WeddingHubScreenState extends State<WeddingHubScreen> {
               Row(children: [
                 RoleChip(role: m.role),
                 const SizedBox(width: 8),
-                Text(m.role.youAre, style: GoogleFonts.merriweather(color: Colors.grey[700])),
+                Text(m.role.youAre, style: TextStyle(color: Brand.mutedInk)),
               ]),
               const SizedBox(height: 16),
               _HubTile(
@@ -182,8 +179,8 @@ class _HubTile extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 12),
       child: ListTile(
         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        leading: Icon(icon, color: Colors.black87),
-        title: Text(title, style: GoogleFonts.merriweather(fontWeight: FontWeight.w600)),
+        leading: Icon(icon, color: Brand.ink),
+        title: Text(title, style: TextStyle(fontWeight: FontWeight.w600)),
         subtitle: Text(subtitle),
         trailing: const Icon(Icons.chevron_right),
         onTap: onTap,

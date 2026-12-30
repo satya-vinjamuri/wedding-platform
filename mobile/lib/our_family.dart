@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_template/theme/wedding_theme.dart';
 import 'package:provider/provider.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter_template/common/layout/layout.dart';
 import 'package:flutter_template/models/party_member.dart';
@@ -9,7 +9,7 @@ import 'package:flutter_template/providers/wedding_config_provider.dart';
 class OurFamilyScreen extends StatelessWidget {
   const OurFamilyScreen({super.key});
 
-  Widget _buildMemberCard(FamilyMember member) {
+  Widget _buildMemberCard(BuildContext context, FamilyMember member) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 16),
       child: Column(
@@ -26,26 +26,26 @@ class OurFamilyScreen extends StatelessWidget {
                       height: 120,
                       child: Center(child: CircularProgressIndicator()),
                     ),
-                    errorWidget: (context, url, error) => const Icon(
+                    errorWidget: (context, url, error) => Icon(
                       Icons.person,
                       size: 80,
-                      color: Colors.grey,
+                      color: SiteStyle.of(context).soft,
                     ),
                   )
                 : Container(
                     width: 120,
                     height: 120,
-                    color: Colors.grey[300],
-                    child: const Icon(Icons.person, size: 60, color: Colors.white),
+                    color: SiteStyle.of(context).line,
+                    child: Icon(Icons.person, size: 60, color: SiteStyle.of(context).soft),
                   ),
           ),
           const SizedBox(height: 8),
           Text(
             member.name,
-            style: GoogleFonts.playfairDisplay(
+            style: TextStyle(
               fontSize: 18,
-              fontWeight: FontWeight.bold,
-              color: Colors.black,
+              fontWeight: FontWeight.w600,
+              color: SiteStyle.of(context).ink,
             ),
             textAlign: TextAlign.center,
           ),
@@ -53,7 +53,7 @@ class OurFamilyScreen extends StatelessWidget {
             const SizedBox(height: 4),
             Text(
               member.description,
-              style: GoogleFonts.merriweather(fontSize: 14, color: Colors.black87),
+              style: TextStyle(fontSize: 14, color: SiteStyle.of(context).ink),
               textAlign: TextAlign.center,
             ),
           ],
@@ -62,7 +62,7 @@ class OurFamilyScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildSection(String label, List<FamilyMember> members) {
+  Widget _buildSection(BuildContext context, String label, List<FamilyMember> members) {
     if (members.isEmpty) return const SizedBox.shrink();
     return Padding(
       padding: const EdgeInsets.only(bottom: 24),
@@ -71,17 +71,14 @@ class OurFamilyScreen extends StatelessWidget {
         children: [
           Text(
             label,
-            style: GoogleFonts.playfairDisplay(
-              fontSize: 20,
-              fontWeight: FontWeight.w600,
-            ),
+            style: SiteStyle.of(context).display(fontSize: 20,),
           ),
           const SizedBox(height: 12),
           Wrap(
             spacing: 16,
             runSpacing: 8,
             alignment: WrapAlignment.center,
-            children: members.map(_buildMemberCard).toList(),
+            children: members.map((e) => _buildMemberCard(context, e)).toList(),
           ),
         ],
       ),
@@ -101,14 +98,7 @@ class OurFamilyScreen extends StatelessWidget {
       appBar: AppBar(
         title: Text(
           'Our Family',
-          style: GoogleFonts.playfairDisplay(
-            color: Colors.white,
-            fontWeight: FontWeight.bold,
-            fontSize: 22,
-          ),
         ),
-        backgroundColor: Colors.black,
-        iconTheme: const IconThemeData(color: Colors.white),
       ),
       body: Layout(
         title: '',
@@ -118,16 +108,16 @@ class OurFamilyScreen extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    _buildSection("Bride's Family", brideSideFamily),
-                    _buildSection("Groom's Family", groomSideFamily),
-                    _buildSection('Pets', pets),
+                    _buildSection(context, "Bride's Family", brideSideFamily),
+                    _buildSection(context, "Groom's Family", groomSideFamily),
+                    _buildSection(context, 'Pets', pets),
                   ],
                 ),
               )
             : Center(
                 child: Text(
                   'No family members have been added yet.',
-                  style: GoogleFonts.merriweather(fontSize: 15, color: Colors.black54),
+                  style: TextStyle(fontSize: 15, color: SiteStyle.of(context).soft),
                 ),
               ),
       ),

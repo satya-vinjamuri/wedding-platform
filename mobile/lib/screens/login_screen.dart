@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
+import '../theme/brand.dart';
 import 'package:provider/provider.dart';
 
 import '../providers/account_provider.dart';
@@ -116,7 +116,6 @@ class _LoginScreenState extends State<LoginScreen> {
   Widget build(BuildContext context) {
     final couple = widget.forCouple;
     return Scaffold(
-      backgroundColor: const Color(0xFFF7F5F1),
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
@@ -130,7 +129,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       : couple
                           ? 'Couple log in'
                           : 'Sign in to join a wedding',
-                  style: GoogleFonts.playfairDisplay(
+                  style: Brand.serif(
                     fontSize: 26,
                     fontWeight: FontWeight.bold,
                   ),
@@ -142,7 +141,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       : couple
                           ? 'Build and manage your wedding. Use the same account as on weddesigner.io.'
                           : 'Got an invitation code from the couple? Sign in or sign up, then enter it.',
-                  style: GoogleFonts.merriweather(fontSize: 14, color: Colors.grey[600]),
+                  style: TextStyle(fontSize: 14, color: Brand.mutedInk),
                   textAlign: TextAlign.center,
                 ),
                 const SizedBox(height: 28),
@@ -153,7 +152,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     icon: const Text('G', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: Color(0xFF4285F4))),
                     label: const Text('Continue with Google'),
                     style: OutlinedButton.styleFrom(
-                      foregroundColor: Colors.black87,
+                      foregroundColor: Brand.ink,
                       backgroundColor: Colors.white,
                       padding: const EdgeInsets.symmetric(vertical: 14),
                       side: const BorderSide(color: Color(0xFFDADCE0)),
@@ -165,7 +164,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   const Expanded(child: Divider()),
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 12),
-                    child: Text('or with email', style: TextStyle(color: Colors.grey[600], fontSize: 13)),
+                    child: Text('or with email', style: TextStyle(color: Brand.mutedInk, fontSize: 13)),
                   ),
                   const Expanded(child: Divider()),
                 ]),
@@ -211,11 +210,11 @@ class _LoginScreenState extends State<LoginScreen> {
                 ],
                 if (_error != null) ...[
                   const SizedBox(height: 12),
-                  Text(_error!, style: const TextStyle(color: Colors.red)),
+                  Text(_error!, style: const TextStyle(color: Brand.danger)),
                 ],
                 if (_info != null) ...[
                   const SizedBox(height: 12),
-                  Text(_info!, style: const TextStyle(color: Colors.green)),
+                  Text(_info!, style: const TextStyle(color: Brand.success)),
                 ],
                 const SizedBox(height: 20),
                 SizedBox(
@@ -223,8 +222,6 @@ class _LoginScreenState extends State<LoginScreen> {
                   child: ElevatedButton(
                     onPressed: _isSubmitting ? null : _submit,
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.black,
-                      foregroundColor: Colors.white,
                       padding: const EdgeInsets.symmetric(vertical: 14),
                     ),
                     child: _isSubmitting

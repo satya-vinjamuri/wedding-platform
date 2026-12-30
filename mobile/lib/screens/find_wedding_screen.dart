@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
+import '../theme/brand.dart';
 import 'package:provider/provider.dart';
 
 import '../providers/wedding_config_provider.dart';
@@ -66,11 +66,7 @@ class _FindWeddingScreenState extends State<FindWeddingScreen> {
     final years = [for (var y = thisYear - 1; y <= thisYear + 3; y++) y];
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF7F5F1),
       appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        foregroundColor: Colors.black,
       ),
       body: SafeArea(
         child: Center(
@@ -81,12 +77,12 @@ class _FindWeddingScreenState extends State<FindWeddingScreen> {
               children: [
                 Text(
                   'Find your wedding',
-                  style: GoogleFonts.playfairDisplay(fontSize: 28, fontWeight: FontWeight.bold),
+                  style: Brand.serif(fontSize: 28, fontWeight: FontWeight.bold),
                 ),
                 const SizedBox(height: 8),
                 Text(
                   'No account needed. Use the code from your invitation, or search by the couple\'s names.',
-                  style: GoogleFonts.inter(fontSize: 14, color: Colors.grey[600]),
+                  style: TextStyle(fontSize: 14, color: Brand.mutedInk),
                   textAlign: TextAlign.center,
                 ),
                 const SizedBox(height: 24),
@@ -156,19 +152,17 @@ class _FindWeddingScreenState extends State<FindWeddingScreen> {
                     _byNames
                         ? 'No wedding found for those names and date. Try the wedding code from your invitation.'
                         : 'No wedding found for that code.',
-                    style: const TextStyle(color: Colors.red),
+                    style: const TextStyle(color: Brand.danger),
                     textAlign: TextAlign.center,
                   ),
                 if (provider.hasError)
-                  Text(provider.errorMessage ?? 'Something went wrong.', style: const TextStyle(color: Colors.red)),
+                  Text(provider.errorMessage ?? 'Something went wrong.', style: const TextStyle(color: Brand.danger)),
                 const SizedBox(height: 8),
                 SizedBox(
                   width: double.infinity,
                   child: ElevatedButton(
                     onPressed: provider.isLoading || _target == null ? null : () => _submit(provider),
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.black,
-                      foregroundColor: Colors.white,
                       padding: const EdgeInsets.symmetric(vertical: 14),
                     ),
                     child: provider.isLoading

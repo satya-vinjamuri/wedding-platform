@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../theme/brand.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
@@ -84,7 +85,7 @@ class _PeopleScreenState extends State<PeopleScreen> {
           const SizedBox(height: 8),
           Text('As ${invite.role.label.toLowerCase()}. Works once, for 30 days.'),
           const SizedBox(height: 12),
-          Text(message, style: TextStyle(color: Colors.grey[700], fontSize: 13)),
+          Text(message, style: TextStyle(color: Brand.mutedInk, fontSize: 13)),
         ]),
         actions: [
           TextButton(
@@ -137,7 +138,7 @@ class _PeopleScreenState extends State<PeopleScreen> {
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
-            style: TextButton.styleFrom(foregroundColor: Colors.red),
+            style: TextButton.styleFrom(foregroundColor: Brand.danger),
             child: const Text('Remove'),
           ),
         ],
@@ -152,16 +153,11 @@ class _PeopleScreenState extends State<PeopleScreen> {
     final people = _people;
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF7F5F1),
       appBar: AppBar(
-        backgroundColor: Colors.black,
-        iconTheme: const IconThemeData(color: Colors.white),
-        title: Text('People', style: GoogleFonts.playfairDisplay(color: Colors.white, fontWeight: FontWeight.bold)),
+        title: Text('People'),
       ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _invite,
-        backgroundColor: Colors.black,
-        foregroundColor: Colors.white,
         icon: const Icon(Icons.person_add),
         label: const Text('Invite'),
       ),
@@ -172,7 +168,7 @@ class _PeopleScreenState extends State<PeopleScreen> {
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
           children: [
             if (_loading && people == null) const Center(child: Padding(padding: EdgeInsets.all(32), child: CircularProgressIndicator())),
-            if (_error != null) Card(color: Colors.red[50], child: ListTile(title: Text(_error!))),
+            if (_error != null) Card(color: Brand.roseSoft, child: ListTile(title: Text(_error!))),
             if (people != null) ...[
               for (final role in WeddingRole.values) ...[
                 if (people.members.any((p) => p.role == role)) ...[
@@ -192,7 +188,7 @@ class _PeopleScreenState extends State<PeopleScreen> {
                                   onSelected: (v) => v == 'role' ? _changeRole(p) : _remove(p),
                                   itemBuilder: (_) => const [
                                     PopupMenuItem(value: 'role', child: Text('Change role')),
-                                    PopupMenuItem(value: 'remove', child: Text('Remove', style: TextStyle(color: Colors.red))),
+                                    PopupMenuItem(value: 'remove', child: Text('Remove', style: TextStyle(color: Brand.danger))),
                                   ],
                                 ),
                         ),
@@ -232,7 +228,7 @@ class _Heading extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.fromLTRB(4, 16, 4, 6),
-        child: Text(text, style: GoogleFonts.merriweather(fontWeight: FontWeight.w700, color: Colors.grey[800])),
+        child: Text(text, style: TextStyle(fontWeight: FontWeight.w700, color: Brand.mutedInk)),
       );
 }
 
@@ -319,7 +315,7 @@ class _InviteDialogState extends State<_InviteDialog> {
             ),
           if (_error != null) ...[
             const SizedBox(height: 8),
-            Text(_error!, style: const TextStyle(color: Colors.red)),
+            Text(_error!, style: const TextStyle(color: Brand.danger)),
           ],
         ]),
       ),

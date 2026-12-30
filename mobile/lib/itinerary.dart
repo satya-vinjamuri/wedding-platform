@@ -1,17 +1,16 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_template/theme/wedding_theme.dart';
 import 'package:provider/provider.dart';
 import 'package:flutter_template/common/layout/layout.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:flutter_template/models/wedding_event.dart';
 import 'package:flutter_template/providers/wedding_config_provider.dart';
 
 class ItineraryScreen extends StatelessWidget {
   const ItineraryScreen({super.key});
 
-  Widget _buildEventCard(WeddingEvent event) {
+  Widget _buildEventCard(BuildContext context, WeddingEvent event) {
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
-      color: Colors.white,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -20,9 +19,9 @@ class ItineraryScreen extends StatelessWidget {
           children: [
             Text(
               event.name,
-              style: GoogleFonts.playfairDisplay(
+              style: TextStyle(
                 fontSize: 17,
-                fontWeight: FontWeight.bold,
+                fontWeight: FontWeight.w600,
               ),
             ),
             const SizedBox(height: 4),
@@ -31,22 +30,22 @@ class ItineraryScreen extends StatelessWidget {
                 [event.date, event.timeRangeLabel]
                     .where((s) => s.isNotEmpty)
                     .join(' · '),
-                style: GoogleFonts.merriweather(fontSize: 14, color: Colors.black87),
+                style: TextStyle(fontSize: 14, color: SiteStyle.of(context).ink),
               ),
             if (event.location.isNotEmpty)
               Text(
                 event.location,
-                style: GoogleFonts.merriweather(fontSize: 14, color: Colors.black54),
+                style: TextStyle(fontSize: 14, color: SiteStyle.of(context).soft),
               ),
             if (event.dressCode.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.only(top: 4),
                 child: Text(
                   'Dress code: ${event.dressCode}',
-                  style: GoogleFonts.merriweather(
+                  style: TextStyle(
                     fontSize: 13,
                     fontStyle: FontStyle.italic,
-                    color: Colors.black54,
+                    color: SiteStyle.of(context).soft,
                   ),
                 ),
               ),
@@ -56,7 +55,7 @@ class ItineraryScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildSection(String label, List<WeddingEvent> events) {
+  Widget _buildSection(BuildContext context, String label, List<WeddingEvent> events) {
     if (events.isEmpty) return const SizedBox.shrink();
     return Padding(
       padding: const EdgeInsets.only(bottom: 24),
@@ -65,13 +64,10 @@ class ItineraryScreen extends StatelessWidget {
         children: [
           Text(
             label,
-            style: GoogleFonts.playfairDisplay(
-              fontSize: 20,
-              fontWeight: FontWeight.w600,
-            ),
+            style: SiteStyle.of(context).display(fontSize: 20,),
           ),
           const SizedBox(height: 8),
-          ...events.map(_buildEventCard),
+          ...events.map((e) => _buildEventCard(context, e)),
         ],
       ),
     );
@@ -87,17 +83,9 @@ class ItineraryScreen extends StatelessWidget {
         brideEvents.isNotEmpty || groomEvents.isNotEmpty || weddingEvents.isNotEmpty;
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF7F5F1),
       appBar: AppBar(
-        backgroundColor: Colors.black,
-        iconTheme: const IconThemeData(color: Colors.white),
         title: Text(
           'Wedding Itinerary',
-          style: GoogleFonts.playfairDisplay(
-            color: Colors.white,
-            fontWeight: FontWeight.bold,
-            fontSize: 20,
-          ),
         ),
       ),
       body: Layout(
@@ -108,16 +96,16 @@ class ItineraryScreen extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    _buildSection('Wedding Events', weddingEvents),
-                    _buildSection('Bride Events', brideEvents),
-                    _buildSection('Groom Events', groomEvents),
+                    _buildSection(context, 'Wedding Events', weddingEvents),
+                    _buildSection(context, 'Bride Events', brideEvents),
+                    _buildSection(context, 'Groom Events', groomEvents),
                   ],
                 ),
               )
             : Center(
                 child: Text(
                   'No itinerary has been added yet.',
-                  style: GoogleFonts.merriweather(fontSize: 15, color: Colors.black54),
+                  style: TextStyle(fontSize: 15, color: SiteStyle.of(context).soft),
                 ),
               ),
       ),

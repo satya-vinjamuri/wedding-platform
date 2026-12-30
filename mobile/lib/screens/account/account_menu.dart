@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../theme/brand.dart';
 import 'package:provider/provider.dart';
 
 import '../../providers/account_provider.dart';
@@ -18,7 +19,7 @@ Future<void> signOutEverywhere(BuildContext context) async {
 /// The account icon in the app bar: log out, or delete the account.
 class AccountMenuButton extends StatelessWidget {
   final Color color;
-  const AccountMenuButton({super.key, this.color = Colors.white});
+  const AccountMenuButton({super.key, this.color = Brand.ink});
 
   @override
   Widget build(BuildContext context) {
@@ -44,8 +45,8 @@ class AccountMenuButton extends StatelessWidget {
         const PopupMenuItem(
           value: 'delete',
           child: ListTile(
-            leading: Icon(Icons.delete_forever, color: Colors.red),
-            title: Text('Delete account', style: TextStyle(color: Colors.red)),
+            leading: Icon(Icons.delete_forever, color: Brand.danger),
+            title: Text('Delete account', style: TextStyle(color: Brand.danger)),
           ),
         ),
       ],
@@ -133,7 +134,7 @@ class _DeleteAccountDialogState extends State<DeleteAccountDialog> {
           ),
           if (_error != null) ...[
             const SizedBox(height: 8),
-            Text(_error!, style: const TextStyle(color: Colors.red)),
+            Text(_error!, style: const TextStyle(color: Brand.danger)),
           ],
         ],
       ),
@@ -144,7 +145,7 @@ class _DeleteAccountDialogState extends State<DeleteAccountDialog> {
         ),
         TextButton(
           onPressed: _deleting ? null : _delete,
-          style: TextButton.styleFrom(foregroundColor: Colors.red),
+          style: TextButton.styleFrom(foregroundColor: Brand.danger),
           child: Text(_deleting ? 'Deleting…' : 'Delete account'),
         ),
       ],

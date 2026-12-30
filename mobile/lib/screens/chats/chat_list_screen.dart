@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
+import '../../theme/brand.dart';
 import 'package:provider/provider.dart';
 
 import '../../models/wedding_role.dart';
@@ -21,11 +21,8 @@ class ChatListScreen extends StatelessWidget {
     final chats = service ?? ChatService();
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF7F5F1),
       appBar: AppBar(
-        backgroundColor: Colors.black,
-        iconTheme: const IconThemeData(color: Colors.white),
-        title: Text('Chats', style: GoogleFonts.playfairDisplay(color: Colors.white, fontWeight: FontWeight.bold)),
+        title: Text('Chats'),
       ),
       body: StreamBuilder<List<ChatSummary>>(
         stream: chats.chatsFor(membership.weddingId, uid, membership.role),
@@ -47,7 +44,7 @@ class ChatListScreen extends StatelessWidget {
                 ListTile(
                   leading: CircleAvatar(
                     backgroundColor: chat.isParty ? const Color(0xFFDCE8F5) : const Color(0xFFF5EBD6),
-                    child: Icon(chat.isParty ? Icons.groups : Icons.storefront, color: Colors.black87),
+                    child: Icon(chat.isParty ? Icons.groups : Icons.storefront, color: Brand.ink),
                   ),
                   title: Text(
                     chat.titleFor(membership.role, membership.coupleName),
@@ -66,7 +63,7 @@ class ChatListScreen extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                   ),
                   trailing: chat.lastMessageAt == null ? null : Text(shortTime(chat.lastMessageAt!),
-                      style: TextStyle(fontSize: 12, color: Colors.grey[600])),
+                      style: TextStyle(fontSize: 12, color: Brand.mutedInk)),
                   onTap: () => Navigator.of(context).push(MaterialPageRoute(
                     builder: (_) => ChatScreen(membership: membership, chat: chat, service: chats),
                   )),
@@ -77,7 +74,7 @@ class ChatListScreen extends StatelessWidget {
                   child: Text(
                     'Vendors you invite from People get their own thread with you here. '
                     "They don't see the wedding-party chat.",
-                    style: TextStyle(color: Colors.grey[600]),
+                    style: TextStyle(color: Brand.mutedInk),
                   ),
                 ),
             ],

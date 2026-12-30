@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_template/theme/wedding_theme.dart';
 import 'package:provider/provider.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:flutter_template/common/layout/layout.dart';
 import 'package:flutter_template/providers/wedding_config_provider.dart';
@@ -30,7 +30,7 @@ class RegistryScreen extends StatelessWidget {
             ? Center(
                 child: Text(
                   "No registry links added yet.",
-                  style: GoogleFonts.merriweather(fontSize: 15, color: Colors.black54),
+                  style: TextStyle(fontSize: 15, color: SiteStyle.of(context).soft),
                 ),
               )
             : ListView.builder(
@@ -39,18 +39,17 @@ class RegistryScreen extends StatelessWidget {
                   final entry = registries[index];
                   return Card(
                     margin: const EdgeInsets.symmetric(vertical: 8),
-                    color: Colors.white,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: ListTile(
                       title: Text(
                         entry.label,
-                        style: GoogleFonts.merriweather(fontWeight: FontWeight.bold),
+                        style: TextStyle(fontWeight: FontWeight.bold),
                       ),
                       subtitle: Text(
                         entry.url,
-                        style: const TextStyle(color: Colors.blue),
+                        style: TextStyle(color: SiteStyle.of(context).soft, decoration: TextDecoration.underline),
                       ),
                       trailing: const Icon(Icons.open_in_new),
                       onTap: () => _launchURL(entry.url),
