@@ -10,9 +10,16 @@ import { BACKEND_BASE_URL, ownerAuthHeaders } from '@/lib/backendApi';
 
 const ID = '[A-Za-z0-9_-]{1,128}';
 const ALLOWED: Record<'GET' | 'POST' | 'DELETE', RegExp[]> = {
-    GET: [new RegExp(`^w/${ID}/claims$`), /^mine\/claims$/, /^mine\/amazon\/search$/],
-    POST: [new RegExp(`^w/${ID}/claim$`), /^mine\/preview$/],
-    DELETE: [new RegExp(`^mine/claims/${ID}$`)],
+    GET: [new RegExp(`^w/${ID}/claims$`), /^mine\/claims$/, /^mine\/amazon\/search$/, /^mine\/suggestions$/, /^mine\/payouts$/, /^admin\/picks$/],
+    POST: [
+        new RegExp(`^w/${ID}/claim$`),
+        new RegExp(`^w/${ID}/contribute$`),
+        /^mine\/preview$/,
+        /^mine\/payouts\/connect$/,
+        /^mine\/payouts\/dashboard$/,
+        /^admin\/picks$/,
+    ],
+    DELETE: [new RegExp(`^mine/claims/${ID}$`), new RegExp(`^admin/picks/${ID}$`)],
 };
 
 type Ctx = { params: Promise<{ path: string[] }> };
@@ -24,7 +31,7 @@ async function forward(req: NextRequest, ctx: Ctx, method: 'GET' | 'POST' | 'DEL
         return NextResponse.json({ error: 'Not found' }, { status: 404 });
     }
     // Guests' calls carry no sign-in; the couple's do.
-    const headers = joined.startsWith('mine/')
+    const headers = joined.startsWith('mine/') || joined.startsWith('admin/')
         ? ownerAuthHeaders(req, method === 'POST' ? { 'Content-Type': 'application/json' } : {})
         : method === 'POST' ? { 'Content-Type': 'application/json' } : {};
     try {

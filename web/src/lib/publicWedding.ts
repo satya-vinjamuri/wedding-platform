@@ -95,7 +95,8 @@ export function publicWedding(slug: string, d: Record<string, unknown>): PublicW
             : [],
         registryItems: d.enableRegistry
             ? list<Record<string, unknown>>(d.registryItems)
-                  .filter((i) => i && filled(i.id) && filled(i.title) && filled(i.url))
+                  // A gift needs a store link; a fund can rely on card gifts instead.
+                  .filter((i) => i && filled(i.id) && filled(i.title) && (i.kind === "fund" || filled(i.url)))
                   .map((i) => ({
                       id: str(i.id),
                       kind: i.kind === "fund" ? ("fund" as const) : ("item" as const),
@@ -106,6 +107,7 @@ export function publicWedding(slug: string, d: Record<string, unknown>): PublicW
                       price: typeof i.price === "number" && Number.isFinite(i.price) ? i.price : null,
                       quantity: typeof i.quantity === "number" && i.quantity > 0 ? Math.floor(i.quantity) : 1,
                       note: str(i.note),
+                      fundFor: str(i.fundFor),
                       asin: str(i.asin),
                       priceCheckedAt: str(i.priceCheckedAt),
                   }))

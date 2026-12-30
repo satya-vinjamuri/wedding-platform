@@ -1,20 +1,19 @@
 /* eslint-disable @next/next/no-img-element -- product pictures come from any store's own site */
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ExternalLink, Gift, HandCoins, Link2, Loader2, Pencil, Plus, Search, ShoppingBag, Trash2, Undo2 } from "lucide-react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { CreditCard, ExternalLink, Gift, HandCoins, Landmark, Link2, Loader2, Pencil, Plus, Search, ShoppingBag, Trash2, Undo2 } from "lucide-react";
 import { FormState, RegistryItem } from "@/types/FormState";
 import { Button } from "@/components/ui/button";
 import { Card, EmptyState, Field, IconButton, PageHeader, StepNav, TextArea, TextInput } from "@/components/dashboard/ui";
+import FundIcon from "@/components/registry/FundIcon";
 import { authedFetch } from "@/lib/authedFetch";
 import {
-    type AmazonResult,
-    FUND_IDEAS,
-    GIFT_IDEAS,
-    IDEA_CATEGORIES,
-    STORE_SEARCHES,
+    type Suggestion,
+    FUND_PURPOSES,
     emptyItem,
     formatPrice,
+    fundPurpose,
     hostOf,
     isUrl,
     registryName,
@@ -29,13 +28,26 @@ interface RegistryProps {
     goBack: () => void;
 }
 
-type Claim = { id: string; itemId: string; itemTitle: string; name: string; note: string; quantity: number; createdAt: string };
+type Claim = {
+    id: string;
+    itemId: string;
+    itemTitle: string;
+    name: string;
+    note: string;
+    quantity: number;
+    createdAt: string;
+    amount?: number;
+    method?: string;
+};
+
+type Payouts = { enabled: boolean; connected?: boolean; ready?: boolean; detailsSubmitted?: boolean; payoutsEnabled?: boolean; feePercent?: number; error?: string };
 
 export default function Registry({ form, setForm, goNext, goBack }: RegistryProps) {
     const registries = form.registries || [];
     const items = form.registryItems || [];
     const [claims, setClaims] = useState<Claim[] | null>(null);
     const [counts, setCounts] = useState<Record<string, number>>({});
+    const [payouts, setPayouts] = useState<Payouts>({ enabled: false });
     const [editing, setEditing] = useState<RegistryItem | null>(null);
     const editorRef = useRef<HTMLDivElement>(null);
 
@@ -53,12 +65,21 @@ export default function Registry({ form, setForm, goNext, goBack }: RegistryProp
             setClaims(data.claims || []);
             setCounts(data.counts || {});
         } catch {
-            /* the list of purchases is a nice-to-have here */
+            /* the list of gifts is a nice-to-have here */
+        }
+    }, []);
+    const loadPayouts = useCallback(async () => {
+        try {
+            const res = await authedFetch("/api/registry/mine/payouts", { cache: "no-store" });
+            setPayouts(await res.json());
+        } catch {
+            setPayouts({ enabled: false });
         }
     }, []);
     useEffect(() => {
         loadClaims();
-    }, [loadClaims]);
+        loadPayouts();
+    }, [loadClaims, loadPayouts]);
 
     const openEditor = (item: RegistryItem) => {
         setEditing(item);
@@ -74,6 +95,25 @@ export default function Registry({ form, setForm, goNext, goBack }: RegistryProp
         setEditing(null);
     };
 
+    const addSuggestion = (s: Suggestion) =>
+        update((prev) => ({
+            registryItems: [
+                ...(prev.registryItems || []),
+                {
+                    ...emptyItem("item"),
+                    title: s.title.length > 120 ? `${s.title.slice(0, 117)}…` : s.title,
+                    store: s.store,
+                    url: s.url,
+                    imageUrl: s.imageUrl,
+                    price: s.price,
+                    ...(s.asin ? { asin: s.asin, priceCheckedAt: s.checkedAt || new Date().toISOString() } : {}),
+                },
+            ],
+        }));
+
+    const hasFunds = items.some((i) => i.kind === "fund");
+    const cardGifts = payouts.enabled && !!payouts.ready;
+
     return (
         <div>
             <PageHeader
@@ -87,11 +127,11 @@ export default function Registry({ form, setForm, goNext, goBack }: RegistryProp
 
                 <Card
                     title="Your registry on WedDesigner"
-                    description="Add gifts from any store, or cash funds. Guests buy at the store, then mark the gift as bought so nobody doubles up."
+                    description="Gifts from any store, and cash funds. Guests buy at the store and mark the gift as bought, so nobody doubles up."
                     actions={
                         !editing && (
                             <>
-                                <Button size="sm" variant="outline" onClick={() => openEditor(emptyItem("fund"))}>
+                                <Button size="sm" variant="outline" onClick={() => openEditor({ ...emptyItem("fund"), fundFor: "" })}>
                                     <HandCoins /> Add a fund
                                 </Button>
                                 <Button size="sm" onClick={() => openEditor(emptyItem("item"))}>
@@ -103,15 +143,25 @@ export default function Registry({ form, setForm, goNext, goBack }: RegistryProp
                     padded={false}
                 >
                     <div ref={editorRef} className="scroll-mt-24">
-                        {editing && (
-                            <ItemEditor
-                                key={editing.id}
-                                initial={editing}
-                                isNew={!items.some((i) => i.id === editing.id)}
-                                onSave={saveItem}
-                                onCancel={() => setEditing(null)}
-                            />
-                        )}
+                        {editing &&
+                            (editing.kind === "fund" ? (
+                                <FundEditor
+                                    key={editing.id}
+                                    initial={editing}
+                                    isNew={!items.some((i) => i.id === editing.id)}
+                                    cardGifts={cardGifts}
+                                    onSave={saveItem}
+                                    onCancel={() => setEditing(null)}
+                                />
+                            ) : (
+                                <ItemEditor
+                                    key={editing.id}
+                                    initial={editing}
+                                    isNew={!items.some((i) => i.id === editing.id)}
+                                    onSave={saveItem}
+                                    onCancel={() => setEditing(null)}
+                                />
+                            ))}
                     </div>
                     {items.length === 0 ? (
                         !editing && (
@@ -119,7 +169,7 @@ export default function Registry({ form, setForm, goNext, goBack }: RegistryProp
                                 <EmptyState
                                     icon={<ShoppingBag size={20} />}
                                     title="No gifts yet"
-                                    description="Paste a link to anything from any store, or browse gift ideas below."
+                                    description="Add a suggestion below in one click, paste a link to anything from any store, or add a fund."
                                 />
                             </div>
                         )
@@ -130,10 +180,11 @@ export default function Registry({ form, setForm, goNext, goBack }: RegistryProp
                                     key={item.id}
                                     item={item}
                                     bought={counts[item.id] || 0}
+                                    cardGifts={cardGifts}
                                     onEdit={() => openEditor(item)}
                                     onRemove={() => {
                                         const hasGifts = (counts[item.id] || 0) > 0;
-                                        if (hasGifts && !window.confirm(`Someone already marked "${item.title}" as bought. Remove it anyway?`)) return;
+                                        if (hasGifts && !window.confirm(`Guests have already given toward "${item.title}". Remove it anyway?`)) return;
                                         update((prev) => ({ registryItems: (prev.registryItems || []).filter((i) => i.id !== item.id) }));
                                     }}
                                 />
@@ -142,27 +193,9 @@ export default function Registry({ form, setForm, goNext, goBack }: RegistryProp
                     )}
                 </Card>
 
-                <GiftIdeas
-                    onPick={(title) => openEditor({ ...emptyItem("item"), title })}
-                    addedAsins={new Set(items.map((i) => i.asin || "").filter(Boolean))}
-                    onAddAmazon={(r) =>
-                        update((prev) => ({
-                            registryItems: [
-                                ...(prev.registryItems || []),
-                                {
-                                    ...emptyItem("item"),
-                                    title: r.title.length > 120 ? `${r.title.slice(0, 117)}…` : r.title,
-                                    store: "Amazon",
-                                    url: r.url,
-                                    imageUrl: r.imageUrl,
-                                    price: r.price,
-                                    asin: r.asin,
-                                    priceCheckedAt: new Date().toISOString(),
-                                },
-                            ],
-                        }))
-                    }
-                />
+                {payouts.enabled && <CardGifts payouts={payouts} hasFunds={hasFunds} onRefresh={loadPayouts} />}
+
+                <Suggestions onAdd={addSuggestion} added={new Set(items.map((i) => i.url))} />
 
                 <Purchases claims={claims} items={items} onChanged={loadClaims} />
             </div>
@@ -273,7 +306,7 @@ function OtherSites({ registries, update }: { registries: FormState["registries"
     );
 }
 
-// ── One gift: add or edit ──────────────────────────────────────────────────
+// ── A gift: add or edit ────────────────────────────────────────────────────
 
 function ItemEditor({
     initial,
@@ -291,7 +324,6 @@ function ItemEditor({
     const [reading, setReading] = useState(false);
     const [note, setNote] = useState("");
     const [error, setError] = useState("");
-    const isFund = item.kind === "fund";
     const set = (patch: Partial<RegistryItem>) => setItem((prev) => ({ ...prev, ...patch }));
 
     const readLink = async () => {
@@ -328,10 +360,8 @@ function ItemEditor({
 
     const submit = (e: React.FormEvent) => {
         e.preventDefault();
-        if (!item.title.trim()) return setError(isFund ? "Give your fund a name." : "Give the gift a name.");
-        if (!isUrl(item.url)) {
-            return setError(isFund ? "Add the link where guests can give (Venmo, PayPal, Honeyfund…)." : "Add the link where guests can buy it.");
-        }
+        if (!item.title.trim()) return setError("Give the gift a name.");
+        if (!isUrl(item.url)) return setError("Add the link where guests can buy it.");
         const price = priceText.trim() === "" ? null : Number(priceText.replace(/[^0-9.]/g, ""));
         if (price != null && (!Number.isFinite(price) || price < 0)) return setError("The price doesn't look right.");
         onSave({
@@ -341,49 +371,20 @@ function ItemEditor({
             url: withScheme(item.url),
             imageUrl: item.imageUrl.trim() && isUrl(item.imageUrl) ? withScheme(item.imageUrl) : "",
             price: price == null ? null : Math.round(price * 100) / 100,
-            quantity: isFund ? 1 : Math.min(99, Math.max(1, Math.floor(item.quantity) || 1)),
+            quantity: Math.min(99, Math.max(1, Math.floor(item.quantity) || 1)),
             note: item.note.trim(),
         });
     };
 
     return (
         <form onSubmit={submit} className="space-y-4 border-b bg-muted/40 p-5 sm:p-6">
-            <div className="flex items-center justify-between gap-4">
-                <h3 className="font-medium text-foreground">{isNew ? (isFund ? "Add a fund" : "Add a gift") : `Edit ${isFund ? "fund" : "gift"}`}</h3>
-                {isNew && isFund && (
-                    <div className="flex flex-wrap gap-2">
-                        {FUND_IDEAS.map((f) => (
-                            <button
-                                key={f}
-                                type="button"
-                                onClick={() => set({ title: f })}
-                                className="rounded-full border bg-card px-3 py-1 text-xs transition hover:border-brand/50 hover:text-brand"
-                            >
-                                {f}
-                            </button>
-                        ))}
-                    </div>
-                )}
-            </div>
-
-            <Field
-                label={isFund ? "Where guests give" : "Link to the gift"}
-                htmlFor="item-url"
-                hint={isFund ? "A Venmo, PayPal, Zelle page or a fund on Honeyfund." : "Paste the product page from any store, then read the details from it."}
-            >
+            <h3 className="font-medium text-foreground">{isNew ? "Add a gift" : "Edit gift"}</h3>
+            <Field label="Link to the gift" htmlFor="item-url" hint="Paste the product page from any store, then read the details from it.">
                 <div className="flex gap-2">
-                    <TextInput
-                        id="item-url"
-                        value={item.url}
-                        inputMode="url"
-                        placeholder={isFund ? "https://venmo.com/u/…" : "https://www.crateandbarrel.com/…"}
-                        onChange={(e) => set({ url: e.target.value })}
-                    />
-                    {!isFund && (
-                        <Button type="button" variant="outline" onClick={readLink} disabled={reading || !item.url.trim()}>
-                            {reading ? <Loader2 className="animate-spin" /> : <Search />} Get details
-                        </Button>
-                    )}
+                    <TextInput id="item-url" value={item.url} inputMode="url" placeholder="https://www.crateandbarrel.com/…" onChange={(e) => set({ url: e.target.value })} />
+                    <Button type="button" variant="outline" onClick={readLink} disabled={reading || !item.url.trim()}>
+                        {reading ? <Loader2 className="animate-spin" /> : <Search />} Get details
+                    </Button>
                 </div>
             </Field>
             {note && <p className="text-sm text-muted-foreground">{note}</p>}
@@ -392,52 +393,35 @@ function ItemEditor({
                 <div className="hidden h-24 w-24 items-center justify-center overflow-hidden rounded-xl border bg-card sm:flex">
                     {item.imageUrl && isUrl(item.imageUrl) ? (
                         <img src={withScheme(item.imageUrl)} alt="" className="h-full w-full object-cover" referrerPolicy="no-referrer" />
-                    ) : isFund ? (
-                        <HandCoins className="text-muted-foreground" />
                     ) : (
                         <Gift className="text-muted-foreground" />
                     )}
                 </div>
                 <div className="grid gap-4 sm:grid-cols-2">
                     <Field label="Name" htmlFor="item-title">
-                        <TextInput id="item-title" value={item.title} placeholder={isFund ? "Honeymoon fund" : "Stand mixer"} onChange={(e) => set({ title: e.target.value })} />
+                        <TextInput id="item-title" value={item.title} placeholder="Stand mixer" onChange={(e) => set({ title: e.target.value })} />
                     </Field>
-                    <Field label={isFund ? "Where" : "Store"} htmlFor="item-store" optional>
+                    <Field label="Store" htmlFor="item-store" optional>
                         <TextInput id="item-store" value={item.store} placeholder={item.url && isUrl(item.url) ? registryName(item.url) : "Store"} onChange={(e) => set({ store: e.target.value })} />
                     </Field>
-                    <Field label={isFund ? "Suggested amount" : "Price"} htmlFor="item-price" optional>
+                    <Field label="Price" htmlFor="item-price" optional>
                         <TextInput id="item-price" value={priceText} inputMode="decimal" placeholder="$" onChange={(e) => setPriceText(e.target.value)} />
                     </Field>
-                    {!isFund && (
-                        <Field label="How many would you like?" htmlFor="item-qty">
-                            <TextInput
-                                id="item-qty"
-                                type="number"
-                                min={1}
-                                max={99}
-                                value={item.quantity}
-                                onChange={(e) => set({ quantity: Number(e.target.value) })}
-                            />
-                        </Field>
-                    )}
+                    <Field label="How many would you like?" htmlFor="item-qty">
+                        <TextInput id="item-qty" type="number" min={1} max={99} value={item.quantity} onChange={(e) => set({ quantity: Number(e.target.value) })} />
+                    </Field>
                     <Field label="Picture link" htmlFor="item-image" optional className="sm:col-span-2">
                         <TextInput id="item-image" value={item.imageUrl} inputMode="url" placeholder="https://…" onChange={(e) => set({ imageUrl: e.target.value })} />
                     </Field>
                 </div>
             </div>
             <Field label="A note for guests" htmlFor="item-note" optional>
-                <TextArea
-                    id="item-note"
-                    rows={2}
-                    value={item.note}
-                    placeholder={isFund ? "Help us get to Lisbon!" : "Color: sage green"}
-                    onChange={(e) => set({ note: e.target.value })}
-                />
+                <TextArea id="item-note" rows={2} value={item.note} placeholder="Color: sage green" onChange={(e) => set({ note: e.target.value })} />
             </Field>
 
             {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
             <div className="flex gap-2">
-                <Button type="submit">{isNew ? (isFund ? "Add fund" : "Add gift") : "Save changes"}</Button>
+                <Button type="submit">{isNew ? "Add gift" : "Save changes"}</Button>
                 <Button type="button" variant="ghost" onClick={onCancel}>
                     Cancel
                 </Button>
@@ -446,16 +430,112 @@ function ItemEditor({
     );
 }
 
-function ItemRow({ item, bought, onEdit, onRemove }: { item: RegistryItem; bought: number; onEdit: () => void; onRemove: () => void }) {
+// ── A fund: what it's for, a name, a note ──────────────────────────────────
+
+function FundEditor({
+    initial,
+    isNew,
+    cardGifts,
+    onSave,
+    onCancel,
+}: {
+    initial: RegistryItem;
+    isNew: boolean;
+    cardGifts: boolean;
+    onSave: (item: RegistryItem) => void;
+    onCancel: () => void;
+}) {
+    const [fund, setFund] = useState<RegistryItem>(initial);
+    const [error, setError] = useState("");
+    const set = (patch: Partial<RegistryItem>) => setFund((prev) => ({ ...prev, ...patch }));
+
+    const choose = (id: string) => {
+        const purpose = fundPurpose(id);
+        // Keep a name the couple typed; otherwise name it after the purpose.
+        const named = fund.title.trim() && !FUND_PURPOSES.some((p) => p.title === fund.title.trim());
+        set({ fundFor: id, title: named ? fund.title : purpose.title });
+    };
+
+    const submit = (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!fund.fundFor) return setError("Choose what the fund is for.");
+        if (!fund.title.trim()) return setError("Give your fund a name.");
+        if (fund.url.trim() && !isUrl(fund.url)) return setError("That link doesn't look right.");
+        onSave({
+            ...fund,
+            title: fund.title.trim(),
+            url: fund.url.trim() ? withScheme(fund.url) : "",
+            store: fund.url.trim() ? registryName(fund.url) : "",
+            imageUrl: "",
+            price: null,
+            quantity: 1,
+            note: fund.note.trim(),
+        });
+    };
+
+    return (
+        <form onSubmit={submit} className="space-y-5 border-b bg-muted/40 p-5 sm:p-6">
+            <h3 className="font-medium text-foreground">{isNew ? "Add a fund" : "Edit fund"}</h3>
+            <fieldset>
+                <legend className="text-sm font-medium text-foreground">What is it for?</legend>
+                <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-5">
+                    {FUND_PURPOSES.map((p) => {
+                        const on = fund.fundFor === p.id;
+                        return (
+                            <button
+                                key={p.id}
+                                type="button"
+                                aria-pressed={on}
+                                onClick={() => choose(p.id)}
+                                className={`flex flex-col items-center gap-1.5 rounded-xl border px-2 py-3 text-sm transition ${on ? "border-brand bg-brand-soft text-brand" : "bg-card hover:border-brand/50"}`}
+                            >
+                                <FundIcon purpose={p.id} size={20} />
+                                {p.label}
+                            </button>
+                        );
+                    })}
+                </div>
+            </fieldset>
+            <div className="grid gap-4 sm:grid-cols-2">
+                <Field label="Name" htmlFor="fund-title">
+                    <TextInput id="fund-title" value={fund.title} placeholder="Honeymoon fund" onChange={(e) => set({ title: e.target.value })} />
+                </Field>
+                <Field
+                    label={cardGifts ? "Venmo or PayPal link" : "Where guests give"}
+                    htmlFor="fund-url"
+                    optional={cardGifts}
+                    hint={cardGifts ? "Guests give by card on your site. Add a link only if you'd like to offer it too." : "Your Venmo or PayPal link, until card gifts are set up."}
+                >
+                    <TextInput id="fund-url" value={fund.url} inputMode="url" placeholder="https://venmo.com/u/…" onChange={(e) => set({ url: e.target.value })} />
+                </Field>
+            </div>
+            <Field label="A note for guests" htmlFor="fund-note" optional>
+                <TextArea id="fund-note" rows={2} value={fund.note} placeholder="Help us get to Lisbon!" onChange={(e) => set({ note: e.target.value })} />
+            </Field>
+            {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+            <div className="flex gap-2">
+                <Button type="submit">{isNew ? "Add fund" : "Save changes"}</Button>
+                <Button type="button" variant="ghost" onClick={onCancel}>
+                    Cancel
+                </Button>
+            </div>
+        </form>
+    );
+}
+
+function ItemRow({ item, bought, cardGifts, onEdit, onRemove }: { item: RegistryItem; bought: number; cardGifts: boolean; onEdit: () => void; onRemove: () => void }) {
     const isFund = item.kind === "fund";
     const wanted = Math.max(1, item.quantity || 1);
+    const noWayToGive = isFund && !cardGifts && !item.url;
     return (
         <li className="flex items-center gap-4 px-5 py-4 sm:px-6">
-            <span className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-xl border bg-muted text-muted-foreground">
-                {item.imageUrl ? (
+            <span
+                className={`flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-xl border ${isFund ? "bg-brand-soft text-brand" : "bg-muted text-muted-foreground"}`}
+            >
+                {isFund ? (
+                    <FundIcon purpose={item.fundFor} size={22} />
+                ) : item.imageUrl ? (
                     <img src={item.imageUrl} alt="" className="h-full w-full object-cover" referrerPolicy="no-referrer" loading="lazy" />
-                ) : isFund ? (
-                    <HandCoins size={20} />
                 ) : (
                     <Gift size={20} />
                 )}
@@ -463,21 +543,28 @@ function ItemRow({ item, bought, onEdit, onRemove }: { item: RegistryItem; bough
             <div className="min-w-0 flex-1">
                 <p className="truncate font-medium text-foreground">{item.title}</p>
                 <p className="flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground">
-                    {isFund && <span className="rounded-full bg-brand-soft px-2 py-0.5 text-xs text-brand">Fund</span>}
-                    {item.price != null && <span>{isFund ? `Suggested ${formatPrice(item.price)}` : formatPrice(item.price)}</span>}
-                    {item.price != null && shownPrice(item) == null && <span className="text-xs">(Amazon price over a day old: hidden from guests)</span>}
-                    <a href={item.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 hover:text-brand">
-                        {item.store || hostOf(item.url)} <ExternalLink size={12} />
-                    </a>
+                    {isFund ? (
+                        <span>Fund · {fundPurpose(item.fundFor).label}</span>
+                    ) : (
+                        <>
+                            {item.price != null && <span>{formatPrice(item.price)}</span>}
+                            {item.price != null && shownPrice(item) == null && <span className="text-xs">(Amazon price over a day old: hidden from guests)</span>}
+                            <a href={item.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 hover:text-brand">
+                                {item.store || hostOf(item.url)} <ExternalLink size={12} />
+                            </a>
+                        </>
+                    )}
                 </p>
-                <p className="mt-0.5 text-xs text-muted-foreground">
-                    {isFund
-                        ? bought > 0
-                            ? `${bought} ${bought === 1 ? "gift" : "gifts"} so far`
-                            : "No gifts yet"
-                        : bought >= wanted
-                          ? `All ${wanted} bought`
-                          : `${bought} of ${wanted} bought`}
+                <p className={`mt-0.5 text-xs ${noWayToGive ? "text-destructive" : "text-muted-foreground"}`}>
+                    {noWayToGive
+                        ? "Guests can't give yet: set up card gifts or add a Venmo/PayPal link"
+                        : isFund
+                          ? bought > 0
+                              ? `${bought} ${bought === 1 ? "gift" : "gifts"} so far`
+                              : "No gifts yet"
+                          : bought >= wanted
+                            ? `All ${wanted} bought`
+                            : `${bought} of ${wanted} bought`}
                 </p>
             </div>
             <IconButton label={`Edit ${item.title}`} onClick={onEdit}>
@@ -490,174 +577,199 @@ function ItemRow({ item, bought, onEdit, onRemove }: { item: RegistryItem; bough
     );
 }
 
-// ── Gift ideas and Amazon search ───────────────────────────────────────────
+// ── Card gifts: paid out to the couple's bank ──────────────────────────────
 
-function GiftIdeas({ onPick, onAddAmazon, addedAsins }: { onPick: (title: string) => void; onAddAmazon: (r: AmazonResult) => void; addedAsins: Set<string> }) {
-    const [query, setQuery] = useState("");
-    const [category, setCategory] = useState<string | null>(null);
-    // Amazon search is on only when WedDesigner's Amazon account is set up.
-    const [amazonOn, setAmazonOn] = useState(false);
-    const [searched, setSearched] = useState("");
-    const [results, setResults] = useState<AmazonResult[]>([]);
-    const [searching, setSearching] = useState(false);
-    const [searchError, setSearchError] = useState("");
+function CardGifts({ payouts, hasFunds, onRefresh }: { payouts: Payouts; hasFunds: boolean; onRefresh: () => void }) {
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState("");
 
-    useEffect(() => {
-        authedFetch("/api/registry/mine/amazon/search")
-            .then((r) => (r.ok ? r.json() : { enabled: false }))
-            .then((d) => setAmazonOn(!!d.enabled))
-            .catch(() => setAmazonOn(false));
-    }, []);
-
-    const searchAmazon = async (term: string) => {
-        const q = term.trim();
-        if (!q) return;
-        setQuery(q);
-        setSearched(q);
-        setSearching(true);
-        setSearchError("");
+    const go = async (path: "connect" | "dashboard") => {
+        setBusy(true);
+        setError("");
         try {
-            const res = await authedFetch(`/api/registry/mine/amazon/search?q=${encodeURIComponent(q)}`);
+            const res = await authedFetch(`/api/registry/mine/payouts/${path}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
             const data = await res.json().catch(() => ({}));
-            setResults(data.items || []);
-            if (!res.ok) setSearchError(data.error || "Amazon search isn't answering right now. You can still paste a link.");
-        } catch {
-            setSearchError("Amazon search isn't answering right now. You can still paste a link.");
-        } finally {
-            setSearching(false);
+            if (!res.ok || !data.url) throw new Error(data.error || "Something went wrong. Please try again.");
+            window.location.href = data.url;
+        } catch (e) {
+            setError(e instanceof Error ? e.message : "Something went wrong. Please try again.");
+            setBusy(false);
         }
     };
 
-    const q = query.trim().toLowerCase();
-    const ideas = useMemo(
-        () => GIFT_IDEAS.filter((i) => (!category || i.category === category) && (!q || `${i.title} ${i.category}`.toLowerCase().includes(q))),
-        [q, category]
-    );
-    const searchTerm = query.trim();
-
+    const fee = payouts.feePercent ? ` and WedDesigner's ${payouts.feePercent}%` : "";
     return (
         <Card
-            title="Find gifts"
-            description={
-                amazonOn
-                    ? "Search Amazon and add gifts in one click, or open other stores and paste a link into Add a gift."
-                    : "Search for anything, open it at a store, pick the one you love and paste its link into Add a gift."
-            }
+            title="Card gifts to your funds"
+            description={`Guests give to your funds by card on your site, and the money goes to your bank account. Guests can cover the card fee (2.9% + 30¢)${fee} so you get the full gift.`}
         >
-            <form
-                className="flex gap-2"
-                onSubmit={(e) => {
-                    e.preventDefault();
-                    if (amazonOn) searchAmazon(query);
-                }}
-            >
-                <div className="relative flex-1">
-                    <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-                    <TextInput value={query} placeholder="Search: dutch oven, towels, espresso…" onChange={(e) => setQuery(e.target.value)} className="pl-9" />
+            <div className="flex flex-wrap items-center gap-4">
+                <span className={`flex h-10 w-10 items-center justify-center rounded-full ${payouts.ready ? "bg-brand-soft text-brand" : "bg-muted text-muted-foreground"}`}>
+                    {payouts.ready ? <Landmark size={18} /> : <CreditCard size={18} />}
+                </span>
+                <div className="min-w-0 flex-1">
+                    <p className="font-medium text-foreground">
+                        {payouts.ready
+                            ? "Card gifts are on"
+                            : payouts.connected
+                              ? payouts.detailsSubmitted
+                                  ? "Your details are being checked"
+                                  : "Finish setting up your bank"
+                              : "Connect your bank to take card gifts"}
+                    </p>
+                    <p className="text-sm text-muted-foreground">
+                        {payouts.ready
+                            ? payouts.payoutsEnabled
+                                ? "Gifts are paid out to your bank automatically."
+                                : "Gifts are coming in; payouts start once your bank is confirmed."
+                            : "Our payment partner, Stripe, asks for your name, date of birth and bank details. WedDesigner never sees them."}
+                        {!hasFunds && " Add a fund above so guests have something to give to."}
+                    </p>
                 </div>
-                {amazonOn && (
-                    <Button type="submit" disabled={searching || !searchTerm}>
-                        {searching ? <Loader2 className="animate-spin" /> : <Search />} Search Amazon
+                {payouts.ready ? (
+                    <Button variant="outline" onClick={() => go("dashboard")} disabled={busy}>
+                        {busy ? <Loader2 className="animate-spin" /> : <ExternalLink />} Payouts and gifts
                     </Button>
+                ) : (
+                    <div className="flex gap-2">
+                        {payouts.connected && (
+                            <Button variant="ghost" onClick={onRefresh} disabled={busy}>
+                                Check again
+                            </Button>
+                        )}
+                        <Button onClick={() => go("connect")} disabled={busy}>
+                            {busy ? <Loader2 className="animate-spin" /> : <Landmark />} {payouts.connected ? "Continue setup" : "Connect your bank"}
+                        </Button>
+                    </div>
                 )}
-            </form>
-            <div className="mt-3 flex flex-wrap gap-2">
-                {IDEA_CATEGORIES.map((c) => (
+            </div>
+            {(error || payouts.error) && <p className="mt-3 text-sm text-destructive">{error || payouts.error}</p>}
+        </Card>
+    );
+}
+
+// ── Gift suggestions ───────────────────────────────────────────────────────
+
+function Suggestions({ onAdd, added }: { onAdd: (s: Suggestion) => void; added: Set<string> }) {
+    const [categories, setCategories] = useState<string[]>([]);
+    const [category, setCategory] = useState("");
+    const [products, setProducts] = useState<Suggestion[] | null>(null);
+    const [amazonOn, setAmazonOn] = useState(false);
+    const [query, setQuery] = useState("");
+    const [searched, setSearched] = useState("");
+    const [loading, setLoading] = useState(false);
+    const [error, setError] = useState("");
+
+    const load = useCallback(async (cat: string) => {
+        setLoading(true);
+        setError("");
+        setSearched("");
+        try {
+            const res = await authedFetch(`/api/registry/mine/suggestions${cat ? `?category=${encodeURIComponent(cat)}` : ""}`);
+            const data = await res.json().catch(() => ({}));
+            setCategories(data.categories || []);
+            setAmazonOn(!!data.amazonEnabled);
+            setProducts([...(data.picks || []), ...(data.amazon || [])]);
+        } catch {
+            setError("Suggestions aren't loading right now.");
+            setProducts([]);
+        } finally {
+            setLoading(false);
+        }
+    }, []);
+    useEffect(() => {
+        load("");
+    }, [load]);
+
+    const search = async (e: React.FormEvent) => {
+        e.preventDefault();
+        const q = query.trim();
+        if (!q) return load(category);
+        setLoading(true);
+        setError("");
+        try {
+            const res = await authedFetch(`/api/registry/mine/amazon/search?q=${encodeURIComponent(q)}`);
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) setError(data.error || "Search isn't answering right now.");
+            setProducts((data.items || []).map((i: Suggestion) => ({ ...i, checkedAt: data.checkedAt })));
+            setSearched(q);
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    if (products !== null && products.length === 0 && !amazonOn && !category && !error) {
+        return (
+            <Card title="Gift suggestions" description="Hand-picked gifts you can add in one click.">
+                <EmptyState icon={<Gift size={20} />} title="Suggestions are on the way" description="Meanwhile, add anything with Add a gift: paste a product link and we fill in the details." />
+            </Card>
+        );
+    }
+
+    return (
+        <Card title="Gift suggestions" description="Add any of these to your registry in one click.">
+            {amazonOn && (
+                <form onSubmit={search} className="mb-3 flex gap-2">
+                    <div className="relative flex-1">
+                        <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+                        <TextInput value={query} placeholder="Search gifts: dutch oven, towels, espresso…" onChange={(e) => setQuery(e.target.value)} className="pl-9" />
+                    </div>
+                    <Button type="submit" disabled={loading}>
+                        Search
+                    </Button>
+                </form>
+            )}
+            <div className="flex flex-wrap gap-2">
+                {["", ...categories].map((c) => (
                     <button
-                        key={c}
+                        key={c || "all"}
                         type="button"
-                        aria-pressed={category === c}
-                        onClick={() => setCategory(category === c ? null : c)}
-                        className={`rounded-full border px-3 py-1 text-sm transition ${category === c ? "border-brand bg-brand-soft text-brand" : "bg-card hover:border-brand/50 hover:text-brand"}`}
+                        aria-pressed={!searched && category === c}
+                        onClick={() => {
+                            setCategory(c);
+                            setQuery("");
+                            load(c);
+                        }}
+                        className={`rounded-full border px-3 py-1 text-sm transition ${!searched && category === c ? "border-brand bg-brand-soft text-brand" : "bg-card hover:border-brand/50 hover:text-brand"}`}
                     >
-                        {c}
+                        {c || "Popular"}
                     </button>
                 ))}
             </div>
-
-            {amazonOn && searched && (
-                <div className="mt-5">
-                    <p className="text-sm font-medium text-foreground">Amazon results for “{searched}”</p>
-                    {searchError && <p className="mt-2 text-sm text-destructive">{searchError}</p>}
-                    {!searching && !searchError && results.length === 0 && <p className="mt-2 text-sm text-muted-foreground">Nothing found. Try other words.</p>}
-                    <ul className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                        {results.map((r) => {
-                            const added = addedAsins.has(r.asin);
-                            return (
-                                <li key={r.asin || r.url} className="flex flex-col rounded-xl border p-3">
-                                    <div className="flex aspect-square items-center justify-center overflow-hidden rounded-lg bg-white">
-                                        {r.imageUrl ? <img src={r.imageUrl} alt="" loading="lazy" className="h-full w-full object-contain" /> : <Gift className="text-muted-foreground" />}
-                                    </div>
-                                    <p className="mt-2 line-clamp-2 text-sm font-medium text-foreground" title={r.title}>
-                                        {r.title}
-                                    </p>
-                                    <p className="text-sm text-muted-foreground">{r.price != null ? formatPrice(r.price) : "See price on Amazon"}</p>
-                                    <div className="mt-auto flex items-center gap-2 pt-3">
-                                        <Button size="sm" variant={added ? "outline" : "default"} disabled={added} onClick={() => onAddAmazon(r)}>
-                                            {added ? "Added" : <><Plus /> Add</>}
-                                        </Button>
-                                        <a href={r.url} target="_blank" rel="noopener noreferrer sponsored" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-brand">
-                                            View <ExternalLink size={12} />
-                                        </a>
-                                    </div>
-                                </li>
-                            );
-                        })}
-                    </ul>
-                </div>
-            )}
-
-            {searchTerm && (
-                <div className="mt-4 rounded-xl border bg-muted/40 p-4">
-                    <p className="text-sm font-medium text-foreground">{amazonOn ? "Or search other stores" : `Search stores for “${searchTerm}”`}</p>
-                    <StoreLinks q={searchTerm} />
-                </div>
-            )}
-
-            <p className="mt-6 text-xs font-semibold uppercase tracking-[0.15em] text-muted-foreground">Ideas</p>
-            <ul className="mt-2 grid gap-3 sm:grid-cols-2">
-                {ideas.map((idea) => (
-                    <li key={idea.title} className="rounded-xl border p-4">
-                        <div className="flex items-start justify-between gap-3">
-                            <div>
-                                <p className="font-medium text-foreground">{idea.title}</p>
-                                <p className="text-sm text-muted-foreground">
-                                    {idea.category} · usually {idea.typical}
+            {searched && <p className="mt-4 text-sm text-muted-foreground">Results for “{searched}”</p>}
+            {error && <p className="mt-4 text-sm text-destructive">{error}</p>}
+            {loading && products === null ? (
+                <p className="mt-6 flex items-center gap-2 text-sm text-muted-foreground">
+                    <Loader2 size={16} className="animate-spin" /> Loading suggestions…
+                </p>
+            ) : (
+                <ul className={`mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 ${loading ? "opacity-60" : ""}`}>
+                    {(products || []).map((p) => {
+                        const isAdded = added.has(p.url);
+                        return (
+                            <li key={p.id || p.asin || p.url} className="flex flex-col rounded-xl border p-3">
+                                <div className="flex aspect-square items-center justify-center overflow-hidden rounded-lg bg-white">
+                                    {p.imageUrl ? <img src={p.imageUrl} alt="" loading="lazy" referrerPolicy="no-referrer" className="h-full w-full object-contain" /> : <Gift className="text-muted-foreground" />}
+                                </div>
+                                <p className="mt-2 line-clamp-2 text-sm font-medium text-foreground" title={p.title}>
+                                    {p.title}
                                 </p>
-                            </div>
-                            {amazonOn ? (
-                                <Button size="sm" variant="outline" onClick={() => searchAmazon(idea.title)}>
-                                    <Search /> Find
+                                <p className="text-sm text-muted-foreground">{[p.price != null ? formatPrice(p.price) : "", p.store].filter(Boolean).join(" · ")}</p>
+                                <Button className="mt-3" size="sm" variant={isAdded ? "outline" : "default"} disabled={isAdded} onClick={() => onAdd(p)}>
+                                    {isAdded ? "Added" : <><Plus /> Add to registry</>}
                                 </Button>
-                            ) : (
-                                <Button size="sm" variant="outline" onClick={() => onPick(idea.title)}>
-                                    <Plus /> Add
-                                </Button>
-                            )}
-                        </div>
-                        <StoreLinks q={idea.title} />
-                    </li>
-                ))}
-                {ideas.length === 0 && !searchTerm && <li className="text-sm text-muted-foreground">No ideas match.</li>}
-            </ul>
+                            </li>
+                        );
+                    })}
+                    {!loading && products && products.length === 0 && <li className="text-sm text-muted-foreground">Nothing here yet. Try another category.</li>}
+                </ul>
+            )}
             {amazonOn && <p className="mt-6 text-xs text-muted-foreground">As an Amazon Associate, WedDesigner earns from qualifying purchases.</p>}
         </Card>
     );
 }
 
-function StoreLinks({ q }: { q: string }) {
-    return (
-        <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1">
-            {STORE_SEARCHES.map((s) => (
-                <a key={s.name} href={s.url(q)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-brand">
-                    {s.name} <ExternalLink size={11} />
-                </a>
-            ))}
-        </div>
-    );
-}
-
-// ── Who bought what ────────────────────────────────────────────────────────
+// ── Who gave what ──────────────────────────────────────────────────────────
 
 function Purchases({ claims, items, onChanged }: { claims: Claim[] | null; items: RegistryItem[]; onChanged: () => void }) {
     const [busy, setBusy] = useState<string | null>(null);
@@ -675,9 +787,9 @@ function Purchases({ claims, items, onChanged }: { claims: Claim[] | null; items
     };
 
     return (
-        <Card title="Who's bought what" description="For your thank-you notes. Only you and your creators see names." padded={claims.length === 0}>
+        <Card title="Who's given what" description="For your thank-you notes. Only you and your creators see names." padded={claims.length === 0}>
             {claims.length === 0 ? (
-                <p className="text-sm text-muted-foreground">Nothing yet. When guests mark a gift as bought, it shows up here.</p>
+                <p className="text-sm text-muted-foreground">Nothing yet. When guests buy a gift or give to a fund, it shows up here.</p>
             ) : (
                 <ul className="divide-y">
                     {claims.map((c) => (
@@ -686,13 +798,17 @@ function Purchases({ claims, items, onChanged }: { claims: Claim[] | null; items
                                 <p className="text-foreground">
                                     <span className="font-medium">{c.name}</span> · {c.itemTitle}
                                     {c.quantity > 1 ? ` ×${c.quantity}` : ""}
+                                    {c.amount ? ` · ${formatPrice(c.amount)}${c.method === "card" ? " by card" : ""}` : ""}
                                 </p>
                                 {c.note && <p className="text-sm text-muted-foreground">“{c.note}”</p>}
                                 <p className="text-xs text-muted-foreground">{new Date(c.createdAt).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}</p>
                             </div>
-                            <IconButton label="Undo this mark" onClick={() => undo(c)} disabled={busy === c.id}>
-                                <Undo2 size={15} />
-                            </IconButton>
+                            {/* A card gift is real money: it's refunded from the payouts page, not undone here. */}
+                            {c.method !== "card" && (
+                                <IconButton label="Undo this mark" onClick={() => undo(c)} disabled={busy === c.id}>
+                                    <Undo2 size={15} />
+                                </IconButton>
+                            )}
                         </li>
                     ))}
                 </ul>

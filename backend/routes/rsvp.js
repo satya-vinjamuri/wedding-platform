@@ -399,6 +399,8 @@ async function requireOwner(req, res, next) {
   // Which wedding: the caller's own (its id is their uid) unless the request
   // names another with the X-Wedding-Id header. Another wedding needs the
   // caller to be a creator/admin there (role 'couple', backend/lib/roles.js).
+  req.uid = decoded.uid;
+  req.userEmail = decoded.email_verified ? decoded.email || '' : '';
   const named = (req.headers['x-wedding-id'] || '').toString().trim();
   const weddingId = named || decoded.uid;
   if (!isDocId(weddingId)) {

@@ -48,6 +48,10 @@ app.use(cors({
 }));
 
 
+// Stripe signs the exact bytes it sends, so its webhook gets the raw body.
+app.post('/api/registry/stripe/webhook', express.raw({ type: 'application/json', limit: '1mb' }), (req, res) =>
+  require('./routes/registry').stripeWebhook(req, res)
+);
 app.use(express.json());
 
 // ✅ Fixed send-blast route

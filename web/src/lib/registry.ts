@@ -81,66 +81,34 @@ export const emptyItem = (kind: RegistryItem["kind"] = "item"): RegistryItem => 
 export const stillWanted = (item: RegistryItem, bought: number) =>
     item.kind === "fund" ? Infinity : Math.max(0, Math.max(1, item.quantity || 1) - bought);
 
-// ── Gift ideas ─────────────────────────────────────────────────────────────
-// A starting list couples can search. Each idea opens real searches at the
-// big stores; the couple picks the exact product and pastes its link back.
+// ── Funds ──────────────────────────────────────────────────────────────────
 
-export type GiftIdea = { title: string; category: string; typical: string };
+export type FundPurpose = { id: string; label: string; title: string };
 
-export const GIFT_IDEAS: GiftIdea[] = [
-    { title: "Stand mixer", category: "Kitchen", typical: "$300–$500" },
-    { title: "Dutch oven", category: "Kitchen", typical: "$80–$400" },
-    { title: "Chef's knife", category: "Kitchen", typical: "$50–$200" },
-    { title: "Knife block set", category: "Kitchen", typical: "$150–$500" },
-    { title: "Nonstick cookware set", category: "Kitchen", typical: "$150–$400" },
-    { title: "Stainless steel cookware set", category: "Kitchen", typical: "$200–$700" },
-    { title: "Cast iron skillet", category: "Kitchen", typical: "$25–$80" },
-    { title: "Food processor", category: "Kitchen", typical: "$100–$300" },
-    { title: "High-speed blender", category: "Kitchen", typical: "$100–$500" },
-    { title: "Espresso machine", category: "Kitchen", typical: "$150–$800" },
-    { title: "Coffee grinder", category: "Kitchen", typical: "$40–$200" },
-    { title: "Air fryer", category: "Kitchen", typical: "$80–$200" },
-    { title: "Rice cooker", category: "Kitchen", typical: "$40–$200" },
-    { title: "Wooden cutting board", category: "Kitchen", typical: "$40–$150" },
-    { title: "Baking sheet set", category: "Kitchen", typical: "$30–$80" },
-    { title: "Dinner plates", category: "Dining", typical: "$10–$40 each" },
-    { title: "Flatware set", category: "Dining", typical: "$80–$300" },
-    { title: "Wine glasses", category: "Dining", typical: "$10–$30 each" },
-    { title: "Serving platter", category: "Dining", typical: "$30–$120" },
-    { title: "Linen tablecloth", category: "Dining", typical: "$40–$120" },
-    { title: "Cocktail shaker set", category: "Dining", typical: "$30–$100" },
-    { title: "Bath towel set", category: "Bed & bath", typical: "$60–$200" },
-    { title: "Sheet set", category: "Bed & bath", typical: "$80–$300" },
-    { title: "Duvet cover", category: "Bed & bath", typical: "$80–$300" },
-    { title: "Down comforter", category: "Bed & bath", typical: "$150–$400" },
-    { title: "Pillows", category: "Bed & bath", typical: "$40–$150" },
-    { title: "Robes", category: "Bed & bath", typical: "$50–$150" },
-    { title: "Robot vacuum", category: "Home", typical: "$200–$700" },
-    { title: "Throw blanket", category: "Home", typical: "$40–$150" },
-    { title: "Picture frames", category: "Home", typical: "$20–$80" },
-    { title: "Area rug", category: "Home", typical: "$150–$600" },
-    { title: "Table lamp", category: "Home", typical: "$50–$200" },
-    { title: "Smart speaker", category: "Home", typical: "$50–$300" },
-    { title: "Luggage set", category: "Travel & outdoors", typical: "$200–$600" },
-    { title: "Camping tent", category: "Travel & outdoors", typical: "$150–$400" },
-    { title: "Grill", category: "Travel & outdoors", typical: "$200–$800" },
-    { title: "Picnic set", category: "Travel & outdoors", typical: "$50–$150" },
-    { title: "Cooking class", category: "Experiences", typical: "$100–$300" },
-    { title: "Wine tasting", category: "Experiences", typical: "$80–$250" },
-    { title: "Spa day", category: "Experiences", typical: "$150–$400" },
+/** What a fund is for. The icon on the site comes from this (see FundIcon). */
+export const FUND_PURPOSES: FundPurpose[] = [
+    { id: "honeymoon", label: "Honeymoon", title: "Honeymoon fund" },
+    { id: "home", label: "A home", title: "New home fund" },
+    { id: "date-nights", label: "Date nights", title: "Date night fund" },
+    { id: "adventure", label: "Adventures", title: "Adventure fund" },
+    { id: "family", label: "Future family", title: "Future family fund" },
+    { id: "car", label: "A car", title: "Car fund" },
+    { id: "education", label: "Education", title: "Education fund" },
+    { id: "pets", label: "Pets", title: "Fur baby fund" },
+    { id: "charity", label: "Charity", title: "Charity donation" },
+    { id: "other", label: "Something else", title: "" },
 ];
 
-export const IDEA_CATEGORIES = Array.from(new Set(GIFT_IDEAS.map((i) => i.category)));
+export const fundPurpose = (id?: string) => FUND_PURPOSES.find((p) => p.id === id) || FUND_PURPOSES[FUND_PURPOSES.length - 1];
 
-export const STORE_SEARCHES: { name: string; url: (q: string) => string }[] = [
-    { name: "Amazon", url: (q) => `https://www.amazon.com/s?k=${encodeURIComponent(q)}` },
-    { name: "Target", url: (q) => `https://www.target.com/s?searchTerm=${encodeURIComponent(q)}` },
-    { name: "Crate & Barrel", url: (q) => `https://www.crateandbarrel.com/search?query=${encodeURIComponent(q)}` },
-    { name: "Williams Sonoma", url: (q) => `https://www.williams-sonoma.com/search/results.html?words=${encodeURIComponent(q)}` },
-    { name: "Etsy", url: (q) => `https://www.etsy.com/search?q=${encodeURIComponent(q)}` },
-];
+export const GIFT_AMOUNTS = [25, 50, 100, 250];
 
-export const FUND_IDEAS = ["Honeymoon fund", "New home fund", "Date nights", "Charity donation"];
+/** Card fee a guest can add so the couple gets the full gift (Stripe US cards: 2.9% + 30¢). */
+export const feeToCover = (amount: number) => Math.round(((amount + 0.3) / (1 - 0.029) - amount) * 100) / 100;
+
+// ── Gift suggestions ───────────────────────────────────────────────────────
+
+export type Suggestion = { id?: string; asin?: string; title: string; imageUrl: string; price: number | null; store: string; url: string; checkedAt?: string };
 
 // ── Amazon ─────────────────────────────────────────────────────────────────
 
