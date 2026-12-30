@@ -7,7 +7,8 @@ import 'find_wedding_screen.dart';
 import 'login_screen.dart';
 
 /// App landing screen — brand mark + two entry actions (find a wedding by
-/// code, or log in as a couple). If a wedding code was remembered from a
+/// code without an account, or log in: couple, wedding party, guest or
+/// vendor). If a wedding code was remembered from a
 /// prior session, it auto-loads in the background while this is shown.
 class HomeScreen extends StatefulWidget {
   final String? prefilledSlug;
@@ -124,7 +125,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           ),
                         ),
                         child: Text(
-                          'Couple Log In',
+                          'Log In',
                           style: GoogleFonts.inter(
                             fontSize: 15,
                             fontWeight: FontWeight.w600,

@@ -50,6 +50,11 @@ class WeddingConfigProvider extends ChangeNotifier {
   bool get isOwnerMode => _isOwnerMode;
   String? get ownerUid => _ownerUid;
 
+  // Set while a signed-in member (any role) has a wedding open from the
+  // wedding switcher; see AccountProvider.
+  bool _isMemberSession = false;
+  bool get isMemberSession => _isMemberSession;
+
   static const _prefKeySlug = 'last_wedding_slug';
 
   // ── Actions ───────────────────────────────────────────────────────────────
@@ -126,53 +131,31 @@ class WeddingConfigProvider extends ChangeNotifier {
     return savedSlug; // Caller decides whether to auto-load
   }
 
-  // ── Owner/couple auth actions (Phase 2R) ─────────────────────────────────
+  // Signing in (couple, wedding party, guest or vendor) lives in
+  // AccountProvider; a signed-in person's wedding loads with loadForMember.
 
-  /// Logs a couple in with their weddesigner.io email/password, then loads
-  /// (or initializes) their wedding by uid instead of by slug. Throws
-  /// [AuthException] on bad credentials — callers should catch and surface
-  /// `e.message` in the UI.
-  Future<void> loginAsOwner(String email, String password) async {
-    final user = await _authService.login(email, password); // throws on failure
-    await loadOwnerWeddingByUid(user.uid);
-  }
-
-  /// Creates a new couple account. Does NOT log the couple in or load a
-  /// wedding — matches the web flow, which requires email verification
-  /// before the account can be used. Throws [AuthException] on failure.
-  Future<void> signupAsOwner({
-    required String email,
-    required String password,
-    required String name,
-  }) {
-    return _authService.signup(email: email, password: password, name: name);
-  }
-
-  /// Loads the currently signed-in Firebase user's wedding, if any is
-  /// already logged in (e.g. returning to the app after a previous
-  /// session). Returns false if nobody is signed in.
-  Future<bool> tryRestoreOwnerSession() async {
-    final user = _authService.currentUser;
-    if (user == null) return false;
-    await loadOwnerWeddingByUid(user.uid);
-    return true;
-  }
-
-  /// Loads a wedding by the owner's Firebase Auth uid. If no doc exists
-  /// yet (brand new couple who hasn't saved anything), seeds a blank
-  /// config so the builder has something to start from — the doc itself
-  /// is only created in Firestore on first save via `WeddingConfigWriter`.
-  Future<void> loadOwnerWeddingByUid(String uid) async {
+  /// Loads a wedding a signed-in person belongs to, by its fixed id (the
+  /// owner's uid), for the wedding switcher. The owner gets their wedding
+  /// even unpublished or not yet saved, and the builder; anyone else sees it
+  /// as published.
+  Future<void> loadForMember(String weddingId, {required bool isOwner}) async {
     _state = WeddingLoadState.loading;
     _errorMessage = null;
-    _isOwnerMode = true;
-    _ownerUid = uid;
+    _isMemberSession = true;
+    _isOwnerMode = isOwner;
+    _ownerUid = isOwner ? weddingId : null;
+    _currentSlug = null;
     notifyListeners();
 
     try {
-      final result = await _service.fetchByOwnerUid(uid);
-      _config = result ?? WeddingConfig.blank();
-      _state = WeddingLoadState.loaded;
+      final result = await _service.fetchByOwnerUid(weddingId);
+      if (result == null && !isOwner) {
+        _state = WeddingLoadState.notFound;
+        _config = null;
+      } else {
+        _config = result ?? WeddingConfig.blank();
+        _state = WeddingLoadState.loaded;
+      }
     } on WeddingDataException catch (e) {
       _state = WeddingLoadState.error;
       _errorMessage = e.message;
@@ -180,7 +163,19 @@ class WeddingConfigProvider extends ChangeNotifier {
       _state = WeddingLoadState.error;
       _errorMessage = 'Something went wrong. Please try again.';
     }
+    notifyListeners();
+  }
 
+  /// Closes the member's wedding without signing out (switching weddings,
+  /// or signing out through AccountProvider).
+  void unloadMemberWedding() {
+    _config = null;
+    _state = WeddingLoadState.idle;
+    _errorMessage = null;
+    _isMemberSession = false;
+    _isOwnerMode = false;
+    _ownerUid = null;
+    _service.clearCache();
     notifyListeners();
   }
 
@@ -189,13 +184,6 @@ class WeddingConfigProvider extends ChangeNotifier {
   void applyLocalUpdate(WeddingConfig updated) {
     _config = updated;
     notifyListeners();
-  }
-
-  /// Deletes the couple's account and everything in it, then returns to the
-  /// entry screen. Throws [AuthException] (e.g. wrong password) on failure.
-  Future<void> deleteOwnerAccount(String password) async {
-    await _authService.deleteAccount(password);
-    await clearWedding();
   }
 
   /// Clears the current wedding and returns the user to the entry screen.

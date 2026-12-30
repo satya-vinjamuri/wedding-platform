@@ -99,17 +99,8 @@ class AuthService {
   /// Firebase only deletes logins that signed in recently, so the couple
   /// re-enters their password first. Throws [AuthException] on failure.
   Future<void> deleteAccount(String password) async {
-    final user = _auth.currentUser;
-    if (user == null || user.email == null) {
-      throw const AuthException('Please log in again, then delete your account.');
-    }
-    try {
-      await user.reauthenticateWithCredential(
-        EmailAuthProvider.credential(email: user.email!, password: password),
-      );
-    } on FirebaseAuthException catch (e) {
-      throw AuthException(_messageForCode(e.code));
-    }
+    await reauthenticate(password);
+    final user = _auth.currentUser!;
 
     final uid = user.uid;
     final wedding = _firestore.collection('weddingApps').doc(uid);
@@ -125,6 +116,22 @@ class AuthService {
 
     try {
       await user.delete();
+    } on FirebaseAuthException catch (e) {
+      throw AuthException(_messageForCode(e.code));
+    }
+  }
+
+  /// Checks the password again, as Firebase requires before deleting a
+  /// login. Throws [AuthException].
+  Future<void> reauthenticate(String password) async {
+    final user = _auth.currentUser;
+    if (user == null || user.email == null) {
+      throw const AuthException('Please log in again, then delete your account.');
+    }
+    try {
+      await user.reauthenticateWithCredential(
+        EmailAuthProvider.credential(email: user.email!, password: password),
+      );
     } on FirebaseAuthException catch (e) {
       throw AuthException(_messageForCode(e.code));
     }

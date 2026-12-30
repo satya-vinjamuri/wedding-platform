@@ -14,7 +14,9 @@ class SettingsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final config = context.watch<WeddingConfigProvider>().config;
-    final passwordRequired = config?.enablePassword ?? false;
+    // Signed-in members never see the guest password, so nothing to lock.
+    final passwordRequired = (config?.enablePassword ?? false) &&
+        !context.watch<WeddingConfigProvider>().isMemberSession;
     final faqs = config?.faqs ?? const [];
     final contacts = config?.contactInfo ?? const [];
 
