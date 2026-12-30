@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { RegistryItem } from "@/types/FormState";
-import { emptyItem, feeToCover, formatPrice, fundPurpose, hostOf, isAmazonAssociateLink, isUrl, registryName, shownPrice, stillWanted, withScheme } from "@/lib/registry";
+import { emptyItem, feeToCover, formatPrice, fundPurpose, guessFundPurpose, hostOf, isAmazonAssociateLink, isUrl, purposeOf, registryName, shownPrice, stillWanted, withScheme } from "@/lib/registry";
 
 const item = (over: Partial<RegistryItem> = {}): RegistryItem => ({ ...emptyItem(), title: "Kettle", url: "https://example.com/k", ...over });
 
@@ -70,5 +70,32 @@ describe("new items", () => {
         expect(a.id.length).toBeGreaterThan(8);
         expect(b.kind).toBe("fund");
         expect(a.quantity).toBe(1);
+    });
+});
+
+describe("smart fund icons", () => {
+    it("guesses what a fund is for from its name and note", () => {
+        expect(guessFundPurpose("Bali trip")).toBe("honeymoon");
+        expect(guessFundPurpose("Honeymoon house in Maui")).toBe("honeymoon"); // the first match wins
+        expect(guessFundPurpose("Down payment on our first place")).toBe("home");
+        expect(guessFundPurpose("Puppy fund")).toBe("pets");
+        expect(guessFundPurpose("Donate to the animal shelter")).toBe("charity");
+        expect(guessFundPurpose("Nursery for baby")).toBe("family");
+        expect(guessFundPurpose("Our first car")).toBe("car");
+        expect(guessFundPurpose("Grad school")).toBe("education");
+        expect(guessFundPurpose("Date night dinners")).toBe("date-nights");
+        expect(guessFundPurpose("Ski weekend")).toBe("adventure");
+        expect(guessFundPurpose("Cash fund")).toBe("other");
+        // Whole words only: "carpet" isn't a car, "Spanish" isn't a spa, "skin" isn't skiing.
+        expect(guessFundPurpose("New carpet")).toBe("other");
+        expect(guessFundPurpose("Spanish lessons")).toBe("other");
+        expect(guessFundPurpose("Skin care")).toBe("other");
+    });
+
+    it("keeps the couple's chosen purpose and only guesses for none or Something else", () => {
+        expect(purposeOf({ fundFor: "home", title: "Bali trip", note: "" })).toBe("home");
+        expect(purposeOf({ fundFor: "other", title: "Bali trip", note: "" })).toBe("honeymoon");
+        expect(purposeOf({ fundFor: undefined, title: "Fund", note: "for our puppy" })).toBe("pets");
+        expect(purposeOf({ fundFor: "", title: "Cash fund", note: "" })).toBe("other");
     });
 });

@@ -7,7 +7,7 @@ const Module = require('module');
 const orig = Module._load;
 
 process.env.STRIPE_SECRET_KEY = 'sk_test_fake';
-process.env.STRIPE_WEBHOOK_SECRET = 'whsec_fake';
+process.env.STRIPE_WEBHOOK_SECRET = 'whsec_fake, whsec_connect';
 process.env.PAYMENTS_SITE_URL = 'https://weddesigner.test';
 
 const items = [
@@ -19,9 +19,15 @@ const weddings = {
   nopay: { data: { isPublished: true, websiteSlug: 'nopay', registryItems: items }, claims: {}, priv: {}, members: {} },
 };
 function col(store, w) {
-  return {
-    get: async () => ({ docs: Object.entries(store).map(([id, d]) => ({ id, data: () => d })) }),
-    where: () => ({ get: async () => ({ docs: [] }) }),
+  const self = {
+    get: async () => ({ docs: Object.entries(store).map(([id, d]) => ({ id, data: () => d, ref: self.doc(id) })) }),
+    where: (field, op, value) => ({
+      get: async () => ({
+        docs: Object.entries(store)
+          .filter(([, d]) => op === '==' && d[field] === value)
+          .map(([id, d]) => ({ id, data: () => d, ref: self.doc(id) })),
+      }),
+    }),
     doc: (id) => ({
       id,
       w,
@@ -30,6 +36,7 @@ function col(store, w) {
       delete: async () => { delete store[id]; },
     }),
   };
+  return self;
 }
 function weddingRef(id) {
   const w = weddings[id];
@@ -65,6 +72,7 @@ global.fetch = async (url, init = {}) => {
   if (u.endsWith('/v1/account_links')) return ok({ url: 'https://connect.stripe.test/onboard' });
   if (u.includes('/v1/accounts/acct_test1/login_links')) return ok({ url: 'https://connect.stripe.test/dashboard' });
   if (u.includes('/v1/accounts/acct_test1')) return ok({ id: 'acct_test1', details_submitted: accountReady, charges_enabled: accountReady, payouts_enabled: accountReady });
+  if (u.includes('/v1/payment_intents/pi_1')) return ok({ id: 'pi_1', metadata: { weddingId: 'owner-uid', itemId: 'trip' } });
   if (u.endsWith('/v1/checkout/sessions')) return ok({ id: 'cs_test_1', url: 'https://checkout.stripe.test/cs_test_1' });
   return { ok: false, status: 404, json: async () => ({ error: { message: 'unknown' } }) };
 };
@@ -99,6 +107,13 @@ const server = realFetch && app.listen(0, async () => {
     s = payments.splitGift(100, true, 2.5);
     check('WedDesigner fee on top', s.toCouple === 9750, s);
     check('gift limits', payments.checkGift(4).error && payments.checkGift(20000).error && payments.checkGift('50').amount === 50);
+    let st0 = payments.settings({ STRIPE_SECRET_KEY: 'sk', GIFT_MIN: '10', GIFT_MAX: '500', CARD_FEE_PAYER: 'Couple' });
+    check('gift limits and fee payer come from settings', st0.minGift === 10 && st0.maxGift === 500 && st0.feePayer === 'couple', st0);
+    st0 = payments.settings({ STRIPE_SECRET_KEY: 'sk', GIFT_MIN: 'abc', GIFT_MAX: '-3', CARD_FEE_PAYER: 'nobody' });
+    check('bad settings fall back to the defaults', st0.minGift === 5 && st0.maxGift === 10000 && st0.feePayer === 'guest-choice', st0);
+    check('limits from settings are enforced', payments.checkGift(9, { minGift: 10, maxGift: 500 }).error === 'Gifts start at $10.' && payments.checkGift(600, { minGift: 10, maxGift: 500 }).error && payments.checkGift(20, { minGift: 10, maxGift: 500 }).amount === 20);
+    check('who pays the card fee', payments.guestCoversFee('guest', false) === true && payments.guestCoversFee('couple', true) === false &&
+      payments.guestCoversFee('guest-choice', false) === false && payments.guestCoversFee('guest-choice', undefined) === true);
     check('Stripe form encoding', payments.encode({ a: { b: 1, c: [{ d: 'x y' }] } }).join('&') === 'a%5Bb%5D=1&a%5Bc%5D%5B0%5D%5Bd%5D=x%20y');
 
     // Not connected yet: guests can't pay by card.
@@ -124,7 +139,7 @@ const server = realFetch && app.listen(0, async () => {
     check('a creator opens the payouts dashboard', st === 200 && b.url === 'https://connect.stripe.test/dashboard', b);
 
     [st, b] = await call('GET', '/w/owner-uid/claims');
-    check('card gifts on for guests', b.cardGifts === true, b);
+    check('card gifts on for guests, with the limits and fee rule', b.cardGifts === true && b.minGift === 5 && b.maxGift === 10000 && b.feePayer === 'guest-choice', b);
 
     // Guest gives.
     [st, b] = await call('POST', '/w/owner-uid/contribute', { itemId: 'trip', amount: 3, name: 'Ana' });
@@ -140,6 +155,12 @@ const server = realFetch && app.listen(0, async () => {
       cs.body['line_items[0][price_data][unit_amount]'] === '10330' &&
       cs.body['payment_intent_data[application_fee_amount]'] === '330' &&
       cs.body['metadata[name]'] === 'Ana' && cs.body.success_url === 'https://weddesigner.test/site/test-pay/registry?gift=thanks', cs && cs.body);
+    process.env.CARD_FEE_PAYER = 'couple';
+    stripeCalls.length = 0;
+    [st, b] = await call('POST', '/w/owner-uid/contribute', { itemId: 'trip', amount: 100, coverFees: true, name: 'Ana' });
+    const cs2 = stripeCalls.find((c) => c.url.endsWith('/v1/checkout/sessions'));
+    check('when the couple pays the card fee, nothing is added for the guest', st === 200 && cs2.body['line_items[0][price_data][unit_amount]'] === '10000', cs2 && cs2.body);
+    delete process.env.CARD_FEE_PAYER;
     [st] = await call('POST', '/w/nopay/contribute', { itemId: 'trip', amount: 50, name: 'Ana' });
     check('a wedding without payouts refuses', st === 409);
 
@@ -156,8 +177,17 @@ const server = realFetch && app.listen(0, async () => {
     [st, b] = await call('GET', '/mine/claims', null, 'owner-uid');
     check('couple sees the card gift', b.claims.some((c) => c.amount === 100 && c.method === 'card'), b);
 
+    // A refund in Stripe: the charge doesn't carry the wedding, so it's looked up from the payment.
+    const refund = JSON.stringify({ type: 'charge.refunded', data: { object: { id: 'ch_1', payment_intent: 'pi_1', refunded: true, amount_refunded: 10330, metadata: {} } } });
+    [st] = await call('POST', '/stripe/webhook', refund, null, { 'Stripe-Signature': sign(refund) });
+    const after = Object.values(weddings['owner-uid'].claims)[0];
+    check('a refunded gift is marked refunded', st === 200 && after.refunded === true && after.refundedAmount === 103.3, after);
+    [st, b] = await call('GET', '/w/owner-uid/claims');
+    check('a refunded gift no longer counts', st === 200 && !b.counts.trip, b);
+
     const acctEvent = JSON.stringify({ type: 'account.updated', data: { object: { id: 'acct_test1', metadata: { weddingId: 'owner-uid' }, details_submitted: true, charges_enabled: false, payouts_enabled: false } } });
-    [st] = await call('POST', '/stripe/webhook', acctEvent, null, { 'Stripe-Signature': sign(acctEvent) });
+    // Account updates come from the Connect endpoint, signed with its own secret.
+    [st] = await call('POST', '/stripe/webhook', acctEvent, null, { 'Stripe-Signature': sign(acctEvent, 'whsec_connect') });
     check('account.updated turns card gifts off when Stripe pauses the account', st === 200 && weddings['owner-uid'].priv.payouts.ready === false);
   } catch (e) {
     failed++;

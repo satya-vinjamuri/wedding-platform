@@ -101,6 +101,34 @@ export const FUND_PURPOSES: FundPurpose[] = [
 
 export const fundPurpose = (id?: string) => FUND_PURPOSES.find((p) => p.id === id) || FUND_PURPOSES[FUND_PURPOSES.length - 1];
 
+// Words that say what a fund is for, checked in this order (so "honeymoon
+// house" is a honeymoon, not a home).
+const PURPOSE_WORDS: [string, RegExp][] = [
+    ["honeymoon", /\b(honeymoons?|travel(s|ing|ling)?|trips?|flights?|vacations?|getaways?|holidays?|cruises?|airfare|beach|safari|resorts?)\b/i],
+    ["charity", /\b(charity|charities|donat(e|es|ed|ion|ions|ing)|nonprofits?|non-profits?|causes?|foundations?)\b/i],
+    ["family", /\b(baby|babies|kids?|child|children|nursery|family|ivf|adoption)\b/i],
+    ["pets", /\b(pets?|dogs?|puppy|puppies|cats?|kittens?|fur ?bab(y|ies))\b/i],
+    ["home", /\b(homes?|house|apartment|condo|mortgage|down ?payment|furniture|renovat(e|ion|ions|ing)|remodel(ing)?|garden|backyard|kitchen)\b/i],
+    ["car", /\b(cars?|vehicles?|trucks?|bikes?|motorcycles?|ev)\b/i],
+    ["education", /\b(school|tuition|degrees?|education|college|student loans?|grad school|courses?|classes)\b/i],
+    ["date-nights", /\b(date nights?|dinners?|restaurants?|concerts?|theat(re|er)s?|spa|wine)\b/i],
+    ["adventure", /\b(adventures?|hik(e|es|ing)|camping|ski|skiing|scuba|diving|climb(ing)?|experiences?)\b/i],
+];
+
+/** What a fund's name and note suggest it's for ("other" if nothing fits). */
+export function guessFundPurpose(text: string): string {
+    for (const [id, words] of PURPOSE_WORDS) if (words.test(text || "")) return id;
+    return "other";
+}
+
+/**
+ * What a fund is for: the purpose the couple picked, or, for a fund made
+ * before purposes existed or marked "Something else", a guess from its name
+ * and note. Only the icon and label use this; the saved purpose is unchanged.
+ */
+export const purposeOf = (item: Pick<RegistryItem, "fundFor" | "title" | "note">) =>
+    item.fundFor && item.fundFor !== "other" ? item.fundFor : guessFundPurpose(`${item.title || ""} ${item.note || ""}`);
+
 export const GIFT_AMOUNTS = [25, 50, 100, 250];
 
 /** Card fee a guest can add so the couple gets the full gift (Stripe US cards: 2.9% + 30¢). */

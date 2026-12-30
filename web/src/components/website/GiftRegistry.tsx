@@ -9,9 +9,12 @@ import { Check, CreditCard, ExternalLink, Gift, X } from "lucide-react";
 import FundIcon from "@/components/registry/FundIcon";
 import type { RegistryItem } from "@/types/FormState";
 import type { SiteTheme } from "@/lib/theme";
-import { GIFT_AMOUNTS, feeToCover, formatPrice, fundPurpose, hostOf, isAmazonAssociateLink, shownPrice, stillWanted } from "@/lib/registry";
+import { GIFT_AMOUNTS, feeToCover, formatPrice, fundPurpose, hostOf, isAmazonAssociateLink, purposeOf, shownPrice, stillWanted } from "@/lib/registry";
 
 type Props = { weddingId: string; items: RegistryItem[]; theme: SiteTheme; cardStyle: React.CSSProperties; lineColor: string };
+
+/** Who pays the card fee (CARD_FEE_PAYER on the backend). */
+type FeePayer = "guest-choice" | "guest" | "couple";
 
 export default function GiftRegistry({ weddingId, items, theme, cardStyle, lineColor }: Props) {
     const [counts, setCounts] = useState<Record<string, number>>({});
@@ -20,6 +23,8 @@ export default function GiftRegistry({ weddingId, items, theme, cardStyle, lineC
     const [giving, setGiving] = useState<RegistryItem | null>(null);
     const [cardGifts, setCardGifts] = useState(false);
     const [minGift, setMinGift] = useState(5);
+    const [maxGift, setMaxGift] = useState(10000);
+    const [feePayer, setFeePayer] = useState<FeePayer>("guest-choice");
     const [paidThanks, setPaidThanks] = useState(false);
 
     // Back from paying by card.
@@ -35,6 +40,8 @@ export default function GiftRegistry({ weddingId, items, theme, cardStyle, lineC
                 setCounts(data.counts || {});
                 setCardGifts(!!data.cardGifts);
                 if (data.minGift) setMinGift(data.minGift);
+                if (data.maxGift) setMaxGift(data.maxGift);
+                if (data.feePayer === "guest" || data.feePayer === "couple") setFeePayer(data.feePayer);
             }
         } catch {
             /* the gifts still show; only "bought" marks are missing */
@@ -74,9 +81,9 @@ export default function GiftRegistry({ weddingId, items, theme, cardStyle, lineC
                             <li key={item.id} className="flex flex-col overflow-hidden rounded-2xl border" style={cardStyle}>
                                 <div className="flex aspect-[4/3] flex-col items-center justify-center gap-3" style={{ backgroundColor: `color-mix(in srgb, ${theme.ink} 6%, transparent)` }}>
                                     <span className="flex h-16 w-16 items-center justify-center rounded-full" style={{ backgroundColor: theme.ink, color: theme.bg }}>
-                                        <FundIcon purpose={item.fundFor} size={28} />
+                                        <FundIcon purpose={purposeOf(item)} size={28} />
                                     </span>
-                                    <span className="text-xs font-semibold uppercase tracking-[0.2em] opacity-60">{fundPurpose(item.fundFor).label}</span>
+                                    <span className="text-xs font-semibold uppercase tracking-[0.2em] opacity-60">{fundPurpose(purposeOf(item)).label}</span>
                                 </div>
                                 <div className="flex flex-1 flex-col p-5">
                                     <p className="line-clamp-2 text-lg leading-snug" title={item.title}>
@@ -170,7 +177,7 @@ export default function GiftRegistry({ weddingId, items, theme, cardStyle, lineC
             )}
 
             {giving && (
-                <GiveDialog weddingId={weddingId} item={giving} minGift={minGift} theme={theme} lineColor={lineColor} onClose={() => setGiving(null)} />
+                <GiveDialog weddingId={weddingId} item={giving} minGift={minGift} maxGift={maxGift} feePayer={feePayer} theme={theme} lineColor={lineColor} onClose={() => setGiving(null)} />
             )}
 
             {marking && (
@@ -321,6 +328,8 @@ function GiveDialog({
     weddingId,
     item,
     minGift,
+    maxGift,
+    feePayer,
     theme,
     lineColor,
     onClose,
@@ -328,6 +337,8 @@ function GiveDialog({
     weddingId: string;
     item: RegistryItem;
     minGift: number;
+    maxGift: number;
+    feePayer: FeePayer;
     theme: SiteTheme;
     lineColor: string;
     onClose: () => void;
@@ -336,7 +347,9 @@ function GiveDialog({
     const [custom, setCustom] = useState("");
     const [name, setName] = useState("");
     const [note, setNote] = useState("");
-    const [coverFees, setCoverFees] = useState(true);
+    const [coverChoice, setCoverChoice] = useState(true);
+    // WedDesigner's setting decides, unless it leaves it to the guest.
+    const coverFees = feePayer === "guest" ? true : feePayer === "couple" ? false : coverChoice;
     const [error, setError] = useState("");
     const [sending, setSending] = useState(false);
     const gift = custom.trim() ? Number(custom.replace(/[^0-9.]/g, "")) : amount || 0;
@@ -351,6 +364,7 @@ function GiveDialog({
     const submit = async (e: React.FormEvent) => {
         e.preventDefault();
         if (!Number.isFinite(gift) || gift < minGift) return setError(`Gifts start at ${formatPrice(minGift)}.`);
+        if (gift > maxGift) return setError(`For gifts over ${formatPrice(maxGift)}, please contact the couple.`);
         if (!name.trim()) return setError("Add your name so the couple knows who to thank.");
         setSending(true);
         setError("");
@@ -389,7 +403,7 @@ function GiveDialog({
                 <div className="flex items-start justify-between gap-4">
                     <div className="flex items-center gap-3">
                         <span className="flex h-11 w-11 items-center justify-center rounded-full" style={{ backgroundColor: theme.ink, color: theme.bg }}>
-                            <FundIcon purpose={item.fundFor} size={20} />
+                            <FundIcon purpose={purposeOf(item)} size={20} />
                         </span>
                         <h2 className="text-2xl" style={{ fontFamily: theme.font }}>
                             {item.title}
@@ -436,12 +450,18 @@ function GiveDialog({
                     A note for the couple <span className="font-normal opacity-60">(optional)</span>
                     <textarea className={`${field} mt-1.5`} style={{ borderColor: lineColor }} rows={2} value={note} onChange={(e) => setNote(e.target.value)} maxLength={450} />
                 </label>
-                <label className="mt-4 flex items-start gap-2 text-sm">
-                    <input type="checkbox" className="mt-0.5" checked={coverFees} onChange={(e) => setCoverFees(e.target.checked)} />
-                    <span>
-                        Add {formatPrice(fee)} to cover the card fee, so the couple gets the full {formatPrice(gift > 0 ? gift : 0)}
-                    </span>
-                </label>
+                {feePayer === "guest-choice" ? (
+                    <label className="mt-4 flex items-start gap-2 text-sm">
+                        <input type="checkbox" className="mt-0.5" checked={coverChoice} onChange={(e) => setCoverChoice(e.target.checked)} />
+                        <span>
+                            Add {formatPrice(fee)} to cover the card fee, so the couple gets the full {formatPrice(gift > 0 ? gift : 0)}
+                        </span>
+                    </label>
+                ) : feePayer === "guest" && gift > 0 ? (
+                    <p className="mt-4 text-sm opacity-80">
+                        Includes {formatPrice(fee)} for the card fee, so the couple gets the full {formatPrice(gift)}.
+                    </p>
+                ) : null}
                 {error && (
                     <p role="alert" className="mt-3 text-sm font-medium text-[#C2413A]">
                         {error}

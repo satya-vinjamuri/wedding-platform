@@ -42,6 +42,7 @@ function countClaims(docs) {
   const counts = {};
   for (const d of docs) {
     const c = d.data();
+    if (c.refunded) continue; // a refunded card gift no longer counts
     counts[c.itemId] = (counts[c.itemId] || 0) + (Number(c.quantity) || 1);
   }
   return counts;
@@ -62,7 +63,14 @@ router.get('/w/:weddingId/claims', async (req, res) => {
     if (!wedding) return;
     const [snap, cardGifts] = await Promise.all([wedding.ref.collection('registryClaims').get(), cardGiftsReady(wedding.ref)]);
     // Counts only: guests don't see who gave what.
-    res.json({ counts: countClaims(snap.docs), cardGifts, minGift: payments.MIN_GIFT });
+    const s = payments.settings();
+    res.json({
+      counts: countClaims(snap.docs),
+      cardGifts,
+      minGift: s ? s.minGift : payments.MIN_GIFT,
+      maxGift: s ? s.maxGift : payments.MAX_GIFT,
+      feePayer: s ? s.feePayer : 'guest-choice',
+    });
   } catch (error) {
     console.error('Error loading registry claims:', error);
     res.status(500).json({ error: 'Failed to load the registry.' });
@@ -227,7 +235,7 @@ router.post('/w/:weddingId/contribute', async (req, res) => {
   const name = clean(req.body?.name, 80);
   const note = clean(req.body?.note, 450);
   if (!name) return res.status(400).json({ error: 'Add your name so the couple knows who to thank.' });
-  const gift = payments.checkGift(req.body?.amount);
+  const gift = payments.checkGift(req.body?.amount, s);
   if (gift.error) return res.status(400).json({ error: gift.error });
   try {
     const wedding = await liveWedding(req, res);
@@ -245,7 +253,7 @@ router.post('/w/:weddingId/contribute', async (req, res) => {
       coupleNames: names,
       item: { id: item.id, title: clean(item.title, 200) },
       amount: gift.amount,
-      coverFees: req.body?.coverFees !== false,
+      coverFees: payments.guestCoversFee(s.feePayer, req.body?.coverFees),
       name,
       note,
     });
@@ -260,7 +268,7 @@ router.post('/w/:weddingId/contribute', async (req, res) => {
 async function stripeWebhook(req, res) {
   const s = payments.settings();
   const raw = Buffer.isBuffer(req.body) ? req.body.toString('utf8') : '';
-  if (!s || !payments.verifyWebhook(raw, req.headers['stripe-signature'], s.webhookSecret)) {
+  if (!s || !payments.verifyWebhook(raw, req.headers['stripe-signature'], s.webhookSecrets)) {
     return res.status(400).json({ error: 'Bad signature.' });
   }
   let event;
@@ -289,6 +297,25 @@ async function stripeWebhook(req, res) {
           paymentId: obj.payment_intent || '',
           createdAt: new Date((event.created || Date.now() / 1000) * 1000).toISOString(),
         });
+      }
+    } else if (event.type === 'charge.refunded' && obj.payment_intent) {
+      // A refund made in Stripe (by WedDesigner or the couple): mark the gift
+      // refunded so it stops counting and the couple sees it.
+      // The wedding is on the payment; charges don't always carry it.
+      let weddingId = (obj.metadata || {}).weddingId;
+      if (!weddingId) {
+        const intent = await payments.stripe(s, 'GET', `/payment_intents/${encodeURIComponent(obj.payment_intent)}`);
+        weddingId = (intent.metadata || {}).weddingId;
+      }
+      const wedding = await getWeddingById(weddingId);
+      if (wedding) {
+        const claims = await wedding.ref.collection('registryClaims').where('paymentId', '==', obj.payment_intent).get();
+        const refunded = (obj.amount_refunded || 0) / 100;
+        await Promise.all(
+          claims.docs.map((d) =>
+            d.ref.set({ refunded: !!obj.refunded, refundedAmount: refunded, refundedAt: new Date().toISOString() }, { merge: true })
+          )
+        );
       }
     } else if (event.type === 'account.updated' && obj.metadata && obj.metadata.weddingId) {
       const wedding = await getWeddingById(obj.metadata.weddingId);

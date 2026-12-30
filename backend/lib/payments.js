@@ -9,9 +9,15 @@
 //
 // Settings come from the environment, never from code:
 //   STRIPE_SECRET_KEY         sk_test_... or sk_live_...
-//   STRIPE_WEBHOOK_SECRET     whsec_... for POST /api/registry/stripe/webhook
+//   STRIPE_WEBHOOK_SECRET     whsec_... for POST /api/registry/stripe/webhook. Stripe gives the
+//                             platform endpoint and the Connect endpoint (couples' account
+//                             updates) separate secrets: list both, comma-separated.
 //   PLATFORM_FEE_PERCENT      WedDesigner's cut of each gift, e.g. 0 or 2.5 (default 0)
 //   PAYMENTS_SITE_URL         where guests and couples come back to (default https://weddesigner.io)
+//   GIFT_MIN, GIFT_MAX        smallest and largest card gift in dollars (default 5 and 10000)
+//   CARD_FEE_PAYER            who pays Stripe's card fee: guest-choice (default: the guest
+//                             can tick "cover the fee"), guest (always added on top) or
+//                             couple (always taken out of the gift)
 // Without STRIPE_SECRET_KEY, card gifts are off and funds use the couple's
 // Venmo/PayPal link.
 
@@ -20,14 +26,26 @@ const crypto = require('crypto');
 const API = 'https://api.stripe.com/v1';
 const MIN_GIFT = 5;
 const MAX_GIFT = 10000;
+const FEE_PAYERS = ['guest-choice', 'guest', 'couple'];
+
+const dollars = (v, fallback) => {
+  const n = Number(v);
+  return v !== undefined && v !== '' && Number.isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : fallback;
+};
 
 function settings(env = process.env) {
   const key = (env.STRIPE_SECRET_KEY || '').trim();
   if (!key) return null;
   const fee = Number(env.PLATFORM_FEE_PERCENT || 0);
+  const minGift = Math.max(1, dollars(env.GIFT_MIN, MIN_GIFT)); // Stripe's own minimum is 50 cents
+  const maxGift = Math.max(minGift, dollars(env.GIFT_MAX, MAX_GIFT));
+  const payer = String(env.CARD_FEE_PAYER || '').trim().toLowerCase();
   return {
     key,
-    webhookSecret: (env.STRIPE_WEBHOOK_SECRET || '').trim(),
+    minGift,
+    maxGift,
+    feePayer: FEE_PAYERS.includes(payer) ? payer : 'guest-choice',
+    webhookSecrets: String(env.STRIPE_WEBHOOK_SECRET || '').split(',').map((x) => x.trim()).filter(Boolean),
     feePercent: Number.isFinite(fee) && fee >= 0 && fee < 20 ? fee : 0,
     siteUrl: (env.PAYMENTS_SITE_URL || 'https://weddesigner.io').replace(/\/+$/, ''),
   };
@@ -117,11 +135,20 @@ function splitGift(amount, coverFees, feePercent = 0) {
   return { total, platformFee, toCouple: total - platformFee };
 }
 
-function checkGift(amount) {
+function checkGift(amount, s = {}) {
+  const min = s.minGift || MIN_GIFT;
+  const max = s.maxGift || MAX_GIFT;
   const n = Math.round(Number(amount) * 100) / 100;
-  if (!Number.isFinite(n) || n < MIN_GIFT) return { error: `Gifts start at $${MIN_GIFT}.` };
-  if (n > MAX_GIFT) return { error: `For gifts over $${MAX_GIFT.toLocaleString('en-US')}, please contact the couple.` };
+  if (!Number.isFinite(n) || n < min) return { error: `Gifts start at $${min.toLocaleString('en-US')}.` };
+  if (n > max) return { error: `For gifts over $${max.toLocaleString('en-US')}, please contact the couple.` };
   return { amount: n };
+}
+
+/** Whether the card fee is added on top, from the setting and the guest's choice. */
+function guestCoversFee(feePayer, guestChoice) {
+  if (feePayer === 'guest') return true;
+  if (feePayer === 'couple') return false;
+  return guestChoice !== false;
 }
 
 async function giftCheckout(s, { accountId, weddingId, slug, coupleNames, item, amount, coverFees, name, note }, opts) {
@@ -156,6 +183,8 @@ async function giftCheckout(s, { accountId, weddingId, slug, coupleNames, item, 
 
 // Stripe signs each webhook: "t=<time>,v1=<hmac>" over "<time>.<raw body>".
 function verifyWebhook(rawBody, header, secret, toleranceSec = 300, now = Date.now()) {
+  // Any of several endpoint secrets will do.
+  if (Array.isArray(secret)) return secret.some((one) => verifyWebhook(rawBody, header, one, toleranceSec, now));
   if (!secret || !header) return false;
   const parts = Object.fromEntries(
     String(header)
@@ -187,8 +216,10 @@ module.exports = {
   feeToCover,
   splitGift,
   checkGift,
+  guestCoversFee,
   giftCheckout,
   verifyWebhook,
   MIN_GIFT,
   MAX_GIFT,
+  FEE_PAYERS,
 };

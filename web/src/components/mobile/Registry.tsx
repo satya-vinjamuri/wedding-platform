@@ -16,6 +16,7 @@ import {
     fundPurpose,
     hostOf,
     isUrl,
+    purposeOf,
     registryName,
     shownPrice,
     withScheme,
@@ -38,6 +39,8 @@ type Claim = {
     createdAt: string;
     amount?: number;
     method?: string;
+    refunded?: boolean;
+    refundedAmount?: number;
 };
 
 type Payouts = { enabled: boolean; connected?: boolean; ready?: boolean; detailsSubmitted?: boolean; payoutsEnabled?: boolean; feePercent?: number; error?: string };
@@ -497,7 +500,17 @@ function FundEditor({
                 </div>
             </fieldset>
             <div className="grid gap-4 sm:grid-cols-2">
-                <Field label="Name" htmlFor="fund-title">
+                <Field
+                    label="Name"
+                    htmlFor="fund-title"
+                    hint={
+                        fund.fundFor === "other" && purposeOf(fund) !== "other" ? (
+                            <span className="inline-flex items-center gap-1">
+                                Guests see the <FundIcon purpose={purposeOf(fund)} size={13} /> {fundPurpose(purposeOf(fund)).label.toLowerCase()} picture, from its name.
+                            </span>
+                        ) : undefined
+                    }
+                >
                     <TextInput id="fund-title" value={fund.title} placeholder="Honeymoon fund" onChange={(e) => set({ title: e.target.value })} />
                 </Field>
                 <Field
@@ -533,7 +546,7 @@ function ItemRow({ item, bought, cardGifts, onEdit, onRemove }: { item: Registry
                 className={`flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-xl border ${isFund ? "bg-brand-soft text-brand" : "bg-muted text-muted-foreground"}`}
             >
                 {isFund ? (
-                    <FundIcon purpose={item.fundFor} size={22} />
+                    <FundIcon purpose={purposeOf(item)} size={22} />
                 ) : item.imageUrl ? (
                     <img src={item.imageUrl} alt="" className="h-full w-full object-cover" referrerPolicy="no-referrer" loading="lazy" />
                 ) : (
@@ -544,7 +557,7 @@ function ItemRow({ item, bought, cardGifts, onEdit, onRemove }: { item: Registry
                 <p className="truncate font-medium text-foreground">{item.title}</p>
                 <p className="flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground">
                     {isFund ? (
-                        <span>Fund · {fundPurpose(item.fundFor).label}</span>
+                        <span>Fund · {fundPurpose(purposeOf(item)).label}</span>
                     ) : (
                         <>
                             {item.price != null && <span>{formatPrice(item.price)}</span>}
@@ -800,6 +813,11 @@ function Purchases({ claims, items, onChanged }: { claims: Claim[] | null; items
                                     {c.quantity > 1 ? ` ×${c.quantity}` : ""}
                                     {c.amount ? ` · ${formatPrice(c.amount)}${c.method === "card" ? " by card" : ""}` : ""}
                                 </p>
+                                {c.refunded && (
+                                    <p className="text-sm font-medium text-destructive">
+                                        Refunded{c.refundedAmount ? ` ${formatPrice(c.refundedAmount)}` : ""} · no longer counted
+                                    </p>
+                                )}
                                 {c.note && <p className="text-sm text-muted-foreground">“{c.note}”</p>}
                                 <p className="text-xs text-muted-foreground">{new Date(c.createdAt).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}</p>
                             </div>
