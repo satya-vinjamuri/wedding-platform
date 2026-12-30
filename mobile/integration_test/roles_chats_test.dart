@@ -1,6 +1,11 @@
 // Drives the real app through roles and chats on a simulator, against the
 // LOCAL Firebase emulators and a local backend only. See
-// tests/firebase/README.md for how to run it.
+// tests/firebase/README.md for how to run it (seed with seed-app-demo.js).
+//
+// Inside a wedding the app has tabs (lib/common/layout/wedding_shell.dart):
+// Home, Schedule, RSVP, Chats (couple, wedding party and vendors) and More.
+// More shows the person's role, Planning (People, Edit wedding) for the
+// couple, and "Your weddings" to switch.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
@@ -16,44 +21,71 @@ Future<void> pumpUntil(WidgetTester tester, Finder finder, {int seconds = 20}) a
   throw TestFailure('Timed out waiting for $finder');
 }
 
-// The simulator keeps the last session; start signed out.
-Future<void> startSignedOut(WidgetTester tester) async {
-  final home = find.text('Log In');
-  final account = find.byTooltip('Account');
-  final end = DateTime.now().add(const Duration(seconds: 20));
-  while (DateTime.now().isBefore(end) && home.evaluate().isEmpty && account.evaluate().isEmpty) {
-    await tester.pump(const Duration(milliseconds: 200));
-  }
-  if (account.evaluate().isNotEmpty) {
-    await settle(tester);
-    await tester.tap(account.first);
-    await pumpUntil(tester, find.text('Log out'));
-    await settle(tester);
-    await tester.tap(find.text('Log out'));
-  }
-}
-
-Future<void> logIn(WidgetTester tester, String email) async {
-  await pumpUntil(tester, find.text('Log In'));
-  await settle(tester);
-  await tester.tap(find.text('Log In'));
-  await pumpUntil(tester, find.widgetWithText(TextField, 'Email'));
-  await tester.enterText(find.widgetWithText(TextField, 'Email'), email);
-  await tester.enterText(find.widgetWithText(TextField, 'Password'), 'secret123');
-  await tester.tap(find.widgetWithText(ElevatedButton, 'Log in'));
-}
-
-// Waits out the page transition, so only one back button is on screen.
+// Waits out a page transition, so only one back button is on screen.
 Future<void> settle(WidgetTester tester) async {
   for (var i = 0; i < 10; i++) {
     await tester.pump(const Duration(milliseconds: 100));
   }
 }
 
+Future<void> tapAndSettle(WidgetTester tester, Finder finder) async {
+  await pumpUntil(tester, finder);
+  await settle(tester);
+  await tester.tap(finder.first);
+  await settle(tester);
+}
+
 Future<void> back(WidgetTester tester) async {
   await settle(tester);
   await tester.pageBack();
   await settle(tester);
+}
+
+final signIn = find.text('Invited to help, or in the wedding party? Sign in');
+final accountMenu = find.byTooltip('Account');
+final moreTab = find.byKey(const ValueKey('tab-more'));
+final chatsTab = find.byKey(const ValueKey('tab-chats'));
+
+// Logs out from wherever the app opened: the wedding list's account menu, or
+// More inside a wedding.
+Future<void> logOut(WidgetTester tester) async {
+  if (moreTab.evaluate().isNotEmpty) {
+    await tapAndSettle(tester, moreTab);
+    await tapAndSettle(tester, find.text('Log out'));
+  } else {
+    await tapAndSettle(tester, accountMenu);
+    await tapAndSettle(tester, find.text('Log out'));
+  }
+  await pumpUntil(tester, signIn);
+}
+
+// The simulator keeps the last session; start signed out.
+Future<void> startSignedOut(WidgetTester tester) async {
+  final end = DateTime.now().add(const Duration(seconds: 20));
+  while (DateTime.now().isBefore(end) &&
+      signIn.evaluate().isEmpty &&
+      accountMenu.evaluate().isEmpty &&
+      moreTab.evaluate().isEmpty) {
+    await tester.pump(const Duration(milliseconds: 200));
+  }
+  if (signIn.evaluate().isEmpty) await logOut(tester);
+}
+
+Future<void> logIn(WidgetTester tester, String email) async {
+  await tapAndSettle(tester, signIn);
+  await pumpUntil(tester, find.widgetWithText(TextField, 'Email'));
+  await tester.enterText(find.widgetWithText(TextField, 'Email'), email);
+  await tester.enterText(find.widgetWithText(TextField, 'Password'), 'secret123');
+  await tester.tap(find.widgetWithText(ElevatedButton, 'Log in'));
+}
+
+// From inside a wedding: More, then "Your weddings", then another wedding.
+Future<void> switchTo(WidgetTester tester, String couple) async {
+  await tapAndSettle(tester, moreTab);
+  await tapAndSettle(tester, find.byKey(const ValueKey('more-exit')));
+  await pumpUntil(tester, find.text('Your weddings'));
+  await tapAndSettle(tester, find.text(couple));
+  await pumpUntil(tester, moreTab);
 }
 
 Future<void> sendMessage(WidgetTester tester, String text) async {
@@ -86,61 +118,56 @@ void main() {
     expect(find.text('Guest'), findsOneWidget);
     expect(find.text('Couple'), findsOneWidget);
 
-    // Wedding party: the group chat, nothing to manage.
-    await tester.tap(find.text('Priya & Arjun'));
+    // Wedding party: the group chat, nothing to plan.
+    await tapAndSettle(tester, find.text('Priya & Arjun'));
+    await tapAndSettle(tester, moreTab);
     await pumpUntil(tester, find.text("You're in the wedding party"));
-    await pumpUntil(tester, find.text('Chats'));
     expect(find.text('People'), findsNothing);
     expect(find.text('Edit wedding'), findsNothing);
-    await tester.tap(find.text('Chats'));
+    await tapAndSettle(tester, chatsTab);
     await pumpUntil(tester, find.text('Couple & wedding party'));
     expect(find.byIcon(Icons.storefront), findsNothing); // no vendor threads
-    await tester.tap(find.text('Couple & wedding party'));
+    await tapAndSettle(tester, find.text('Couple & wedding party'));
     await sendMessage(tester, mayaSays);
     await back(tester);
-    await back(tester);
+    expect(chatsTab, findsOneWidget, reason: 'back stays inside the wedding, on its tabs');
 
-    // Guest at another wedding: no chats.
-    await tester.tap(find.byTooltip('Switch wedding'));
-    await pumpUntil(tester, find.text('Lena & Tom'));
-    await tester.tap(find.text('Lena & Tom'));
+    // Guest at another wedding: no Chats tab.
+    await switchTo(tester, 'Lena & Tom');
+    expect(chatsTab, findsNothing);
+    await tapAndSettle(tester, moreTab);
     await pumpUntil(tester, find.text("You're a guest"));
-    await pumpUntil(tester, find.text('The wedding'));
-    expect(find.text('Chats'), findsNothing);
+    expect(find.text('People'), findsNothing);
 
-    // Her own wedding: people, editing, and inviting someone.
-    await tester.tap(find.byTooltip('Switch wedding'));
-    await pumpUntil(tester, find.text('Maya & Noor'));
-    await tester.tap(find.text('Maya & Noor'));
+    // Her own wedding: Planning, and inviting someone from People.
+    await switchTo(tester, 'Maya & Noor');
+    await tapAndSettle(tester, moreTab);
     await pumpUntil(tester, find.text("It's your wedding"));
-    await pumpUntil(tester, find.text('Edit wedding'));
-    await tester.tap(find.text('People'));
+    expect(find.text('Edit wedding'), findsOneWidget);
+    await tapAndSettle(tester, find.text('People'));
     await pumpUntil(tester, find.text('Made this wedding'));
-    await tester.tap(find.text('Invite'));
+    await tapAndSettle(tester, find.text('Invite'));
     await pumpUntil(tester, find.text('Get code'));
     await tester.enterText(find.widgetWithText(TextField, 'Their name (for you)'), 'Noor');
-    await tester.tap(find.text('Get code'));
+    await tapAndSettle(tester, find.text('Get code'));
     await pumpUntil(tester, find.text('Invitation for Noor'));
-    await tester.tap(find.text('Done'));
+    await tapAndSettle(tester, find.text('Done'));
     await pumpUntil(tester, find.text('Invited, not joined yet'));
     await back(tester);
+    await pumpUntil(tester, find.text("It's your wedding"));
 
     // Log out; Rio the DJ logs in and lands in his only wedding.
-    await settle(tester);
-    await tester.tap(find.byTooltip('Account'));
-    await pumpUntil(tester, find.text('Log out'));
-    await settle(tester);
-    await tester.tap(find.text('Log out'));
+    await logOut(tester);
     await logIn(tester, 'rio@example.test');
+    await pumpUntil(tester, moreTab);
+    await tapAndSettle(tester, moreTab);
     await pumpUntil(tester, find.text("You're a vendor"));
-    await settle(tester);
-    await tester.tap(find.text('Chats'));
+    await tapAndSettle(tester, chatsTab);
     // A vendor sees one thread, named for the couple; not the group chat.
     await pumpUntil(tester, find.text('Priya & Arjun'));
     expect(find.byIcon(Icons.storefront), findsOneWidget);
     expect(find.text('Couple & wedding party'), findsNothing);
-    await settle(tester);
-    await tester.tap(find.byIcon(Icons.storefront));
+    await tapAndSettle(tester, find.byIcon(Icons.storefront));
     await pumpUntil(tester, find.textContaining('Only the couple and this vendor'));
     expect(find.textContaining('Hello from Maya'), findsNothing);
     await sendMessage(tester, rioSays);
