@@ -184,6 +184,7 @@ function TravelEntry({
                         onClick={() => onChange(notes, null)}
                         className="inline-flex shrink-0 items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
                         title="Pick another place or write it yourself; your notes stay"
+                        aria-label={`Change ${noun} ${number}`}
                     >
                         <X size={12} /> Change
                     </button>
