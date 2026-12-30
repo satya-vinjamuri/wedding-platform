@@ -136,14 +136,15 @@ class WeddingConfigProvider extends ChangeNotifier {
 
   /// Loads a wedding a signed-in person belongs to, by its fixed id (the
   /// owner's uid), for the wedding switcher. The owner gets their wedding
-  /// even unpublished or not yet saved, and the builder; anyone else sees it
-  /// as published.
-  Future<void> loadForMember(String weddingId, {required bool isOwner}) async {
+  /// even unpublished or not yet saved. The owner and its creators/admins
+  /// ([canEdit]) get the builder, which saves to this wedding; anyone else
+  /// sees it as published.
+  Future<void> loadForMember(String weddingId, {required bool isOwner, bool canEdit = false}) async {
     _state = WeddingLoadState.loading;
     _errorMessage = null;
     _isMemberSession = true;
-    _isOwnerMode = isOwner;
-    _ownerUid = isOwner ? weddingId : null;
+    _isOwnerMode = isOwner || canEdit;
+    _ownerUid = isOwner || canEdit ? weddingId : null;
     _currentSlug = null;
     notifyListeners();
 

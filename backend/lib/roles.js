@@ -24,6 +24,22 @@ function canManagePeople(role) {
   return role === 'couple';
 }
 
+// The couple edit the wedding: its site and app details, the guest list and
+// RSVPs. That includes any creator/admin the couple add (role 'couple'), not
+// only the account that made the wedding.
+function canEditWedding(role) {
+  return role === 'couple';
+}
+
+// The person's role in a wedding, or null. The account that made the wedding
+// (its id is that account's uid) is the couple even without a member record.
+async function roleInWedding(db, weddingId, uid) {
+  if (!weddingId || !uid) return null;
+  if (weddingId === uid) return 'couple';
+  const snap = await db.collection('weddingApps').doc(weddingId).collection('members').doc(uid).get();
+  return snap.exists ? snap.data().role || null : null;
+}
+
 // The group chat for the couple and the wedding party. Vendors and guests
 // are not in it.
 const PARTY_CHAT_ID = 'party';
@@ -42,6 +58,8 @@ module.exports = {
   ROLE_LABELS,
   isRole,
   canManagePeople,
+  canEditWedding,
+  roleInWedding,
   canUsePartyChat,
   PARTY_CHAT_ID,
   vendorChatId,

@@ -35,12 +35,17 @@ service cloud.firestore {
     // only through the backend, and then tighten this to owners.
     match /weddingApps/{uid} {
       allow read: if true;
-      allow create, update, delete: if isOwner(uid) || isAdmin();
+      // The couple edit the wedding: the account that made it, and anyone it
+      // added as a creator/admin (role 'couple'). Only the account that made
+      // it can create or delete it.
+      allow update: if isCouple(uid) || isAdmin();
+      allow create, delete: if isOwner(uid) || isAdmin();
 
-      // Guest list: names and phone numbers. Only the couple (the backend
-      // reads and writes it for RSVPs with the Admin SDK).
+      // Guest list: names and phone numbers. Only the couple and their
+      // creators/admins (the backend reads and writes it for RSVPs with the
+      // Admin SDK).
       match /guests/{guestId} {
-        allow read, write: if isOwner(uid) || isAdmin();
+        allow read, write: if isCouple(uid) || isAdmin();
       }
 
       // People in this wedding and their role: couple, wedding_party,

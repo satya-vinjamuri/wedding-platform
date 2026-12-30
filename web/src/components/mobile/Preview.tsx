@@ -17,6 +17,7 @@ import AppPreviewRenderer from "@/components/utilities/AppPreviewRenderer";
 import { getPublishIssues } from "@/components/utilities/FormValidation";
 import { isWeddingCodeTaken, suggestWeddingCode } from "@/lib/weddingCode";
 import { saveFormToFirestore } from "@/lib/saveFormToFirestore";
+import { currentWeddingId } from "@/lib/currentWedding";
 import { useAuth } from "@/context/AuthContext";
 import { db } from "@/lib/firebaseConfig";
 import { cn } from "@/lib/utils";
@@ -52,8 +53,8 @@ export default function Preview({ form, goBack, navigateToSection, isPublished, 
         setPublishing(true);
         try {
             // Keep the couple's wedding code; only suggest one if it's blank.
-            const slug = code || (await suggestWeddingCode(form, "", user.uid));
-            if (await isWeddingCodeTaken(slug, user.uid)) {
+            const slug = code || (await suggestWeddingCode(form, "", currentWeddingId() ?? user.uid));
+            if (await isWeddingCodeTaken(slug, currentWeddingId() ?? user.uid)) {
                 toast.error(`The wedding code "${slug}" is already taken. Choose another on Getting started.`);
                 navigateToSection("appInfo");
                 return;
@@ -62,7 +63,7 @@ export default function Preview({ form, goBack, navigateToSection, isPublished, 
             if (!saved) throw new Error("Saving the form failed");
 
             await setDoc(
-                doc(db, "weddingApps", user.uid),
+                doc(db, "weddingApps", currentWeddingId() ?? user.uid),
                 { websiteSlug: slug, isPublished: true, formCompleted: true, publishedAt: serverTimestamp() },
                 { merge: true }
             );
@@ -88,7 +89,7 @@ export default function Preview({ form, goBack, navigateToSection, isPublished, 
         if (!user || !window.confirm("Take your wedding offline? Guests won't be able to open your site, use the app or RSVP until you publish again.")) return;
         setPublishing(true);
         try {
-            await setDoc(doc(db, "weddingApps", user.uid), { isPublished: false }, { merge: true });
+            await setDoc(doc(db, "weddingApps", currentWeddingId() ?? user.uid), { isPublished: false }, { merge: true });
             onUnpublished?.();
             toast.success("Your wedding is offline. Publish again any time.");
         } catch (error) {

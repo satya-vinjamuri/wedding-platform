@@ -21,14 +21,39 @@ needs his confirmation; the open questions at the end are his to decide.
 | Role | Sees the wedding | Party chat | Vendor threads | Manages people | Edits the wedding |
 | --- | --- | --- | --- | --- | --- |
 | Couple (made the wedding) | yes | yes | all | yes | yes |
-| Couple (invited partner) | yes | yes | all | yes, except adding or removing the couple | no (see open questions) |
+| Couple (creator/admin they added) | yes | yes | all | yes, except adding or removing creators | yes, including the guest list and RSVPs |
 | Wedding party | yes | yes | no | no | no |
 | Guest | yes | no | no | no | no |
 | Vendor | yes | no | own thread only | no | no |
 
-The table is written down in three places, which must change together:
-`backend/lib/roles.js`, `mobile/lib/models/wedding_role.dart` and
-`firestore.rules`.
+The table is written down in four places, which must change together:
+`backend/lib/roles.js`, `mobile/lib/models/wedding_role.dart`,
+`firestore.rules` and `storage.rules`.
+
+## Creators/admins
+
+Satya's call (Dec 29, 2026): the couple can add another account as a
+**creator/admin** to edit their wedding with them, e.g. a partner, parent or
+planner. A creator is the `couple` role given to an invited account:
+
+- They edit everything the couple can: the wedding's details, photos, theme,
+  publishing, the guest list and RSVPs, and they manage people.
+- Only the account that made the wedding adds or removes creators. It can't be
+  removed itself, and a creator can't delete the wedding.
+- **Website:** Getting started has a "Who can edit this wedding" card (add a
+  creator: makes a code; see who's joined; cancel or remove). Anyone signed in
+  can enter a code from the dashboard sidebar ("Have a code? Join a wedding").
+  Someone who can edit more than one wedding picks which in the sidebar; the
+  choice is remembered on that device. Their own wedding stays a choice.
+- **App:** the wedding hub shows **Edit wedding** to creators too; the builder
+  saves to the shared wedding.
+- **How it's enforced:** `firestore.rules` let the couple role update the
+  wedding and its guest list (create and delete stay with the account that made
+  it); `storage.rules` let them upload photos (they read the role from
+  Firestore); the backend's guest-list and RSVP routes take an `X-Wedding-Id`
+  header and check the role (`requireOwner` in `routes/rsvp.js`). The website
+  sends that header from `lib/authedFetch.ts`; which wedding is being edited
+  lives in `lib/currentWedding.ts`.
 
 ## Chats (starting small)
 
@@ -82,8 +107,10 @@ it). The app writes only messages and the chat preview.
 ## Before this can ship
 
 1. Satya confirms the model and answers the open questions below.
-2. Deploy `firestore.rules` (`firebase deploy --only firestore:rules`) and the
-   backend together. The app's new screens call `/api/members`, which doesn't
+2. Deploy `firestore.rules` and `storage.rules`
+   (`firebase deploy --only firestore:rules,storage`) and the backend together.
+   The storage rules read members from Firestore, so the first deploy asks to
+   let Storage read Firestore: say yes. The app's new screens call `/api/members`, which doesn't
    exist on Render until the backend is deployed.
 3. Merge to master only when the beta tester's build can take it: couples now
    land on the wedding switcher after logging in instead of the builder
@@ -110,10 +137,8 @@ it). The app writes only messages and the chat preview.
    who joins be matched to their RSVP entry (by phone or email), and should
    the couple be able to invite their whole guest list at once? This overlaps
    with the RSVP work on another branch, so it was left alone.
-5. **What an invited partner (second couple account) can do.** They manage
-   people and see all chats, but can't edit the wedding site or see the
-   guest list: those still belong to the account that made the wedding. Should
-   both partners be able to edit?
+5. ~~What an invited partner can do.~~ Decided: they're a creator/admin and
+   edit everything (see "Creators/admins" above).
 6. **Wedding party on the website vs in the app.** The wedding-party section
    of the site (names and photos) and wedding-party members in the app are
    separate lists. Link them?
@@ -125,8 +150,8 @@ it). The app writes only messages and the chat preview.
 
 ## Not built yet (beyond the questions above)
 
-- Couple-side People management on the website dashboard (it's in the app
-  only, to stay clear of the RSVP branch's dashboard changes).
+- People management on the website beyond creators (inviting the wedding
+  party, guests and vendors is in the app only).
 - Unread counts and read receipts; photos and files in chats; loading
   messages older than the latest 200.
 - Invitation links that open the app directly (deep links).

@@ -299,7 +299,7 @@ class _InviteDialogState extends State<_InviteDialog> {
                         value: r,
                         title: Text(r.label),
                         subtitle: Text(switch (r) {
-                          WeddingRole.couple => 'Your partner: manages people and sees every chat',
+                          WeddingRole.couple => 'Creator/admin, e.g. your partner: edits the wedding, manages people, sees every chat',
                           WeddingRole.weddingParty => 'In the group chat with you',
                           WeddingRole.guest => 'Sees the wedding; no chats yet',
                           WeddingRole.vendor => 'Their own thread with you; not the group chat',

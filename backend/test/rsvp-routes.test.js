@@ -12,7 +12,8 @@ const unsaved = {};
 const weddings = {
   live: { id: 'owner-uid', data: { websiteSlug: 'live', isPublished: true,
     weddingEvents: [{ id: 'e1', name: 'Ceremony', date: '2027-06-12' }, { id: 'e2', name: 'Sangeet' }],
-    brideEvents: [{ id: 'e3', name: 'Mehndi' }], groomEvents: [] }, guests: mkGuests() },
+    brideEvents: [{ id: 'e3', name: 'Mehndi' }], groomEvents: [] }, guests: mkGuests(),
+    members: { partner: { role: 'couple' }, bestie: { role: 'wedding_party' }, caterer: { role: 'vendor' } } },
   draft: { id: 'u2', data: { websiteSlug: 'draft', isPublished: false }, guests: mkGuests() },
   legacy: { id: 'u3', data: { websiteSlug: 'legacy', formCompleted: true }, guests: mkGuests() },
 };
@@ -36,8 +37,9 @@ const fakeDb = { batch: () => { const ops = []; return { set: (r, d) => ops.push
   doc: (id) => ({ get: async () => {
     const w = Object.values(weddings).find((x) => x.id === id);
     return w ? { exists: true, data: () => w.data, ref: refOf(w) } : { exists: false, data: () => undefined };
-  }, collection: () => {
+  }, collection: (name) => {
     const w = Object.values(weddings).find((x) => x.id === id) || (unsaved[id] = unsaved[id] || { id, guests: {} });
+    if (name === 'members') return { doc: (uid) => ({ get: async () => ({ exists: !!(w.members || {})[uid], data: () => (w.members || {})[uid] }) }) };
     return guestsCol(w);
   } }),
 }) };
@@ -119,5 +121,32 @@ const server = app.listen(0, async () => {
   [s, d] = await get('/mine/summary', 'owner-uid');
   const row = (id) => d.summary.find((r) => r.eventId === id);
   check('summary by id', d.summary.length === 3 && row('e2').confirmed === 1 && row('e1').notAttending === 1 && row('e3').notResponded === 4, d);
+  // A creator/admin the couple added (role 'couple') manages the same list
+  // by naming the wedding; nobody else can.
+  const asMember = async (tok, wid, u = '/mine/guests', init = {}) => {
+    const r = await fetch(base + u, { ...init, headers: { Authorization: 'Bearer ' + tok, 'X-Wedding-Id': wid, ...(init.headers || {}) } });
+    return [r.status, await r.json().catch(() => null)];
+  };
+  [s, d] = await asMember('partner', 'owner-uid');
+  check('creator/admin sees the couple\'s guest list', s === 200 && d.guests.length === 4, [s, d && d.guests && d.guests.length]);
+  [s, d] = await asMember('partner', 'owner-uid', '/mine/summary');
+  check('creator/admin sees the summary', s === 200 && d.summary.length === 3, [s, d]);
+  [s, d] = await asMember('partner', 'owner-uid', '/mine/guests', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ guests: [{ name: 'Added By Partner', phone: '4155550199' }] }) });
+  check('creator/admin can add a guest', s === 201 && Object.values(weddings.live.guests).some((g) => g.name === 'Added By Partner'), [s, d]);
+  check('partner\'s own list untouched', !(unsaved.partner && Object.keys(unsaved.partner.guests).length), unsaved.partner);
+  [s] = await asMember('bestie', 'owner-uid');
+  check('wedding party can\'t see the guest list', s === 403, s);
+  [s] = await asMember('caterer', 'owner-uid', '/mine/summary');
+  check('vendor can\'t see the summary', s === 403, s);
+  [s] = await asMember('stranger', 'owner-uid');
+  check('stranger can\'t see the guest list', s === 403, s);
+  [s] = await asMember('stranger', 'owner-uid', '/mine/guests', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ guests: [{ name: 'Nope' }] }) });
+  check('stranger can\'t add guests', s === 403, s);
+  [s] = await asMember('partner', 'no-such-wedding');
+  check('unknown wedding 404', s === 404, s);
+  [s] = await asMember('partner', 'a/b');
+  check('wedding id with a slash rejected', s === 404, s);
+  [s, d] = await asMember('owner-uid', 'owner-uid');
+  check('owner naming their own wedding works', s === 200 && d.guests.length === 5, [s, d && d.guests && d.guests.length]);
   server.close(); console.log(failed ? `${failed} failed` : 'all passed'); process.exit(failed ? 1 : 0);
 });

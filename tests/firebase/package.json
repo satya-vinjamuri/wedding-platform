@@ -3,7 +3,8 @@
   "private": true,
   "description": "Security-rules and members API tests, run against the local Firebase emulators only.",
   "scripts": {
-    "test": "firebase emulators:exec --config firebase.json --project demo-weddesigner --only firestore,auth \"node --test --test-concurrency=1 *.test.js\""
+    "pretest": "cp ../../storage.rules storage.rules",
+    "test": "firebase emulators:exec --config firebase.json --project demo-weddesigner --only firestore,auth,storage \"node --test --test-concurrency=1 *.test.js\""
   },
   "devDependencies": {
     "@firebase/rules-unit-testing": "^4.0.1",

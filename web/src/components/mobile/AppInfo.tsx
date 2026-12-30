@@ -1,7 +1,8 @@
 "use client";
 
-// The couple's dashboard: loads their wedding, tracks unsaved changes, saves,
-// and renders the current step inside DashboardShell.
+// The couple's dashboard: loads their wedding (their own, or one they're a
+// creator/admin of), tracks unsaved changes, saves, and renders the current
+// step inside DashboardShell.
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -15,11 +16,15 @@ import { auth, db } from "@/lib/firebaseConfig";
 import { useAuth } from "@/context/AuthContext";
 import { saveFormToFirestore } from "@/lib/saveFormToFirestore";
 import { isWeddingCodeTaken } from "@/lib/weddingCode";
+import { clearCurrentWedding, setCurrentWeddingId, startingWeddingId, type EditableWedding } from "@/lib/currentWedding";
+import { loadEditableWeddings } from "@/lib/members";
 
 import DashboardShell from "@/components/dashboard/DashboardShell";
 import GettingStarted from "@/components/dashboard/GettingStarted";
 import Schedule from "@/components/dashboard/Schedule";
 import GuestsStep from "@/components/dashboard/GuestsStep";
+import CreatorsCard from "@/components/dashboard/CreatorsCard";
+import WeddingSwitcher from "@/components/dashboard/WeddingSwitcher";
 import SaveTheDate from "@/components/mobile/SaveTheDate";
 import WeddingParty from "@/components/mobile/WeddingParty";
 import Travel from "@/components/mobile/Travel";
@@ -44,34 +49,81 @@ export default function Dashboard() {
     // The wedding code as last saved to Firestore (used for the site link).
     const [savedSlug, setSavedSlug] = useState("");
     const [activeKey, setActiveKey] = useState("appInfo");
+    // The wedding being edited (its id is the uid of the account that made
+    // it), whether it has been saved yet, and every wedding this account can
+    // edit, for the sidebar picker.
+    const [weddingId, setWeddingId] = useState<string | null>(null);
+    const [weddingSaved, setWeddingSaved] = useState(false);
+    const [editable, setEditable] = useState<EditableWedding[]>([]);
+    const [hasOwnWedding, setHasOwnWedding] = useState(false);
 
     const items = useMemo(() => getSidebarItems(form), [form]);
     const dirty = useMemo(() => snapshotOf(form) !== savedSnapshot, [form, savedSnapshot]);
 
-    useEffect(() => {
-        if (!user) return;
-        (async () => {
+    const openWedding = useCallback(
+        async (id: string) => {
+            if (!user) return;
             try {
-                const snap = await getDoc(doc(db, "weddingApps", user.uid));
-                if (snap.exists()) {
-                    const data = snap.data();
-                    const loaded = { ...defaultFormState, ...data } as FormState;
-                    setForm(loaded);
-                    setSavedSnapshot(snapshotOf(loaded));
-                    setSavedSlug(data.websiteSlug || "");
+                const snap = await getDoc(doc(db, "weddingApps", id));
+                if (!snap.exists() && id !== user.uid) {
+                    toast.error("That wedding no longer exists.");
+                    return openWedding(user.uid);
                 }
+                const data = snap.exists() ? snap.data() : {};
+                const loaded = { ...defaultFormState, ...data } as FormState;
+                setCurrentWeddingId(id);
+                setWeddingId(id);
+                setWeddingSaved(snap.exists());
+                setForm(loaded);
+                setSavedSnapshot(snapshotOf(loaded));
+                setSavedSlug((data as { websiteSlug?: string }).websiteSlug || "");
             } catch (err) {
                 console.error("Failed to load form:", err);
                 toast.error("We couldn't load your wedding. Please refresh the page.");
             }
+        },
+        [user]
+    );
+
+    // The weddings this account can edit. If the people service can't be
+    // reached, the dashboard still opens the account's own wedding.
+    const refreshEditable = useCallback(async () => {
+        try {
+            const data = await loadEditableWeddings();
+            setEditable(data.weddings);
+            setHasOwnWedding(data.hasOwnWedding);
+            return data;
+        } catch (err) {
+            console.warn("Couldn't load the weddings you can edit:", err);
+            return null;
+        }
+    }, []);
+
+    useEffect(() => {
+        if (!user) return;
+        (async () => {
+            const data = await refreshEditable();
+            await openWedding(data ? startingWeddingId(user.uid, data.weddings, data.hasOwnWedding) : user.uid);
         })();
-    }, [user]);
+    }, [user, refreshEditable, openWedding]);
+
+    const switchWedding = async (id: string) => {
+        if (id === weddingId) return;
+        if (dirty && !window.confirm("You have unsaved changes. Switch weddings without saving?")) return;
+        setActiveKey("appInfo");
+        await openWedding(id);
+    };
+
+    const onJoined = async (id: string, isCreator: boolean) => {
+        await refreshEditable();
+        if (isCreator) await switchWedding(id);
+    };
 
     const handleSave = useCallback(async (): Promise<boolean> => {
-        if (!user) return false;
+        if (!user || !weddingId) return false;
 
         const code = (form.websiteSlug || "").trim();
-        if (code && (await isWeddingCodeTaken(code, user.uid))) {
+        if (code && (await isWeddingCodeTaken(code, weddingId))) {
             toast.error(`The wedding code "${code}" is already taken. Please choose another on Getting started.`);
             setActiveKey("appInfo");
             return false;
@@ -85,12 +137,25 @@ export default function Dashboard() {
         if (success) {
             setSavedSnapshot(snapshotOf(toSave));
             setSavedSlug(code);
+            if (!weddingSaved) {
+                setWeddingSaved(true);
+                if (weddingId === user.uid) refreshEditable();
+            }
             toast.success("Saved");
+        } else if (weddingId !== user.uid) {
+            // Maybe they were removed as a creator since opening it.
+            const data = await refreshEditable();
+            if (data && !data.weddings.some((w) => w.weddingId === weddingId)) {
+                toast.error("You're no longer a creator on this wedding, so your changes weren't saved.");
+                await openWedding(startingWeddingId(user.uid, data.weddings, data.hasOwnWedding));
+            } else {
+                toast.error("Saving failed. Please try again.");
+            }
         } else {
             toast.error("Saving failed. Please try again.");
         }
         return success;
-    }, [form, user]);
+    }, [form, user, weddingId, weddingSaved, refreshEditable, openWedding]);
 
     // Ctrl/Cmd+S saves.
     useEffect(() => {
@@ -133,6 +198,7 @@ export default function Dashboard() {
     const handleLogout = async () => {
         if (dirty && !window.confirm("You have unsaved changes. Log out without saving?")) return;
         router.push("/");
+        clearCurrentWedding();
         await signOut(auth);
     };
 
@@ -158,8 +224,28 @@ export default function Dashboard() {
             onAccount={() => leaveTo("/designer-settings")}
             onHelp={() => leaveTo("/help-request")}
             onLogout={handleLogout}
+            weddingSwitcher={
+                user && weddingId ? (
+                    <WeddingSwitcher
+                        myUid={user.uid}
+                        weddings={editable}
+                        hasOwnWedding={hasOwnWedding}
+                        currentId={weddingId}
+                        onSwitch={switchWedding}
+                        onJoined={onJoined}
+                    />
+                ) : null
+            }
         >
-            {activeKey === "appInfo" && <GettingStarted form={form} setForm={setForm} {...nav} />}
+            <React.Fragment key={weddingId ?? "loading"}>
+            {activeKey === "appInfo" && (
+                <GettingStarted
+                    form={form}
+                    setForm={setForm}
+                    {...nav}
+                    creators={user && weddingId ? <CreatorsCard weddingId={weddingId} myUid={user.uid} saved={weddingSaved} /> : null}
+                />
+            )}
             {activeKey === "schedule" && <Schedule form={form} setForm={setForm} {...nav} />}
             {activeKey === "saveDate" && <SaveTheDate form={form} setForm={setForm} handleChange={handleChange} {...nav} />}
             {activeKey === "weddingParty" && <WeddingParty form={form} setForm={setForm} {...nav} />}
@@ -193,6 +279,7 @@ export default function Dashboard() {
                     navigateToSection={selectStep}
                 />
             )}
+            </React.Fragment>
         </DashboardShell>
     );
 }

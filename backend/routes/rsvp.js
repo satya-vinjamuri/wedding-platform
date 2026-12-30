@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const admin = require('firebase-admin');
 const db = require('../firebase/firebase'); // also initializes firebase-admin
+const { canEditWedding, roleInWedding } = require('../lib/roles');
 const {
   normalizeName,
   nameMatches,
@@ -32,7 +33,8 @@ const {
 //   GET  /w/:weddingId/lookup?name=&phone=        older name + phone lookup
 //   POST /w/:weddingId/submit                     send a reply
 //   GET  /:slug/lookup, POST /:slug/submit        the same, by code (mobile app)
-// Couple routes act on the signed-in owner's own wedding (see requireOwner):
+// Couple routes act on the signed-in person's own wedding, or on a wedding
+// they are a creator/admin of when the request names it (see requireOwner):
 //   GET/POST /mine/guests, PATCH/DELETE /mine/guests/:guestId, GET /mine/summary
 
 function normalizePhone(phone) {
@@ -394,11 +396,31 @@ async function requireOwner(req, res, next) {
     return res.status(401).json({ error: 'Your session has expired. Please sign in again.' });
   }
 
+  // Which wedding: the caller's own (its id is their uid) unless the request
+  // names another with the X-Wedding-Id header. Another wedding needs the
+  // caller to be a creator/admin there (role 'couple', backend/lib/roles.js).
+  const named = (req.headers['x-wedding-id'] || '').toString().trim();
+  const weddingId = named || decoded.uid;
+  if (!isDocId(weddingId)) {
+    return res.status(404).json({ error: 'Wedding not found.' });
+  }
+
   try {
-    // The guest list lives at weddingApps/{uid}/guests. It works before the
-    // wedding has been saved or given a code: the couple can build their list
-    // first, and it stays put when they save or change the code later.
-    const ref = db.collection('weddingApps').doc(decoded.uid);
+    const ref = db.collection('weddingApps').doc(weddingId);
+    if (weddingId !== decoded.uid) {
+      const [snap, role] = await Promise.all([ref.get(), roleInWedding(db, weddingId, decoded.uid)]);
+      if (!snap.exists) return res.status(404).json({ error: 'Wedding not found.' });
+      if (!canEditWedding(role)) {
+        return res.status(403).json({ error: 'Only the couple and the people they add as creators can manage this wedding.' });
+      }
+      req.guestsRef = ref.collection('guests');
+      req.weddingData = snap.data() || {};
+      return next();
+    }
+
+    // The caller's own guest list lives at weddingApps/{uid}/guests. It works
+    // before the wedding has been saved or given a code: the couple can build
+    // their list first, and it stays put when they save or change the code.
     const snap = await ref.get();
     req.guestsRef = ref.collection('guests');
     req.weddingData = snap.exists ? snap.data() : {};

@@ -26,6 +26,10 @@ enum WeddingRole {
   /// Add and remove people, change roles, see every chat.
   bool get canManagePeople => this == couple;
 
+  /// Edit the wedding: its site and app details, guest list and RSVPs. The
+  /// couple, including creators/admins the account that made it added.
+  bool get canEditWedding => this == couple;
+
   /// The group chat for the couple and the wedding party.
   bool get canUsePartyChat => this == couple || this == weddingParty;
 

@@ -9,17 +9,20 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/context/AuthContext";
 import { suggestWeddingCode } from "@/lib/weddingCode";
+import { currentWeddingId } from "@/lib/currentWedding";
 
 type Props = {
     form: FormState;
     setForm: React.Dispatch<React.SetStateAction<FormState>>;
     goNext: () => void;
     goBack: () => void;
+    /** Who can edit this wedding (CreatorsCard), shown after the names. */
+    creators?: React.ReactNode;
 };
 
 const SITE_HOST = "weddesigner.io";
 
-export default function GettingStarted({ form, setForm, goNext }: Props) {
+export default function GettingStarted({ form, setForm, goNext, creators }: Props) {
     const set = <K extends keyof FormState>(field: K, value: FormState[K]) =>
         setForm((prev) => ({ ...prev, [field]: value }));
 
@@ -32,7 +35,7 @@ export default function GettingStarted({ form, setForm, goNext }: Props) {
     const suggest = async () => {
         setSuggesting(true);
         try {
-            const next = await suggestWeddingCode(form, code, user?.uid);
+            const next = await suggestWeddingCode(form, code, currentWeddingId() ?? user?.uid);
             set("websiteSlug", next);
             setSuggested(next);
         } catch (err) {
@@ -73,6 +76,8 @@ export default function GettingStarted({ form, setForm, goNext }: Props) {
                         </Field>
                     </div>
                 </Card>
+
+                {creators}
 
                 <Card title="The big day" description="Shown on your home page and used for the countdown.">
                     <div className="grid gap-5 sm:grid-cols-[minmax(0,220px)_1fr]">

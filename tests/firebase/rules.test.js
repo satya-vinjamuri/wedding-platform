@@ -9,7 +9,7 @@ const {
   assertSucceeds,
 } = require('@firebase/rules-unit-testing');
 const {
-  doc, getDoc, setDoc, updateDoc, addDoc, collection, getDocs, serverTimestamp, setLogLevel,
+  doc, getDoc, setDoc, updateDoc, deleteDoc, addDoc, collection, getDocs, serverTimestamp, setLogLevel,
 } = require('firebase/firestore');
 
 setLogLevel('silent'); // denied writes are expected here; don't log each one
@@ -134,8 +134,33 @@ test('invites and other people\'s wedding lists are closed', async () => {
   await assertFails(setDoc(doc(as('maid'), `users/maid/weddings/other`), { role: 'couple' }));
 });
 
-test('existing rules still hold: guest list is the owner\'s alone, wedding doc public', async () => {
+test('creators/admins (role couple) edit the wedding and its guest list; nobody else does', async () => {
   await assertSucceeds(getDoc(doc(env.unauthenticatedContext().firestore(), `weddingApps/${W}`)));
-  await assertFails(getDocs(collection(as('partner'), `weddingApps/${W}/guests`)));
+  // The account that made the wedding and a creator/admin it added.
+  for (const uid of [W, 'partner']) {
+    await assertSucceeds(updateDoc(doc(as(uid), `weddingApps/${W}`), { brideName: `Edited by ${uid}` }));
+    await assertSucceeds(setDoc(doc(as(uid), `weddingApps/${W}/guests/g-${uid}`), { name: 'Pat' }));
+    await assertSucceeds(getDocs(collection(as(uid), `weddingApps/${W}/guests`)));
+  }
+  // Everyone else: no edits, no guest list.
+  for (const uid of ['maid', 'guest', 'dj', 'stranger']) {
+    await assertFails(updateDoc(doc(as(uid), `weddingApps/${W}`), { brideName: 'X' }));
+    await assertFails(getDocs(collection(as(uid), `weddingApps/${W}/guests`)));
+    await assertFails(setDoc(doc(as(uid), `weddingApps/${W}/guests/g-${uid}`), { name: 'X' }));
+  }
+});
+
+test('only the account that made a wedding can delete it, or create one under its own id', async () => {
+  await assertFails(deleteDoc(doc(as('partner'), `weddingApps/${W}`)));
+  await assertFails(setDoc(doc(as('partner'), 'weddingApps/someone-else'), { brideName: 'X' }));
+  await assertSucceeds(setDoc(doc(as('partner'), 'weddingApps/partner'), { brideName: 'Their own' }));
+  await assertSucceeds(deleteDoc(doc(as(W), `weddingApps/${W}`)));
+});
+
+test('a creator who is removed, or moved to another role, loses editing at once', async () => {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await updateDoc(doc(ctx.firestore(), `weddingApps/${W}/members/partner`), { role: 'wedding_party' });
+  });
   await assertFails(updateDoc(doc(as('partner'), `weddingApps/${W}`), { brideName: 'X' }));
+  await assertFails(getDocs(collection(as('partner'), `weddingApps/${W}/guests`)));
 });

@@ -34,7 +34,11 @@ class _WeddingHubScreenState extends State<WeddingHubScreen> {
   void _load() {
     context
         .read<WeddingConfigProvider>()
-        .loadForMember(widget.membership.weddingId, isOwner: widget.membership.isOwner);
+        .loadForMember(
+          widget.membership.weddingId,
+          isOwner: widget.membership.isOwner,
+          canEdit: widget.membership.role.canEditWedding,
+        );
   }
 
   Future<void> _switch() async {
@@ -148,11 +152,13 @@ class _WeddingHubScreenState extends State<WeddingHubScreen> {
                   subtitle: 'Invite the wedding party, guests and vendors',
                   onTap: () => _push((_) => PeopleScreen(membership: m)),
                 ),
-              if (m.isOwner)
+              if (m.role.canEditWedding)
                 _HubTile(
                   icon: Icons.edit,
                   title: 'Edit wedding',
-                  subtitle: 'Build your site and app',
+                  subtitle: m.isOwner
+                      ? 'Build your site and app'
+                      : "You're a creator: edit the site, app and guest list",
                   onTap: () => _push((_) => BuilderShell(config: config!)),
                 ),
             ],

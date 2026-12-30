@@ -8,11 +8,30 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
+import 'package:flutter_template/models/wedding_config.dart';
 import 'package:flutter_template/models/wedding_role.dart';
+import 'package:flutter_template/providers/wedding_config_provider.dart';
+import 'package:flutter_template/services/auth_service.dart';
+import 'package:flutter_template/services/wedding_data_service.dart';
 import 'package:flutter_template/screens/account/wedding_switcher_screen.dart';
 import 'package:flutter_template/screens/chats/chat_list_screen.dart' show shortTime;
 import 'package:flutter_template/services/chat_service.dart';
 import 'package:flutter_template/services/members_service.dart';
+
+// Stands in for Firestore: weddings by id.
+class _FakeWeddings implements WeddingDataService {
+  _FakeWeddings(this.byId);
+  final Map<String, WeddingConfig> byId;
+  @override
+  Future<WeddingConfig?> fetchByOwnerUid(String uid) async => byId[uid];
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _FakeAuth implements AuthService {
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
 
 void main() {
   group('WeddingRole', () {
@@ -28,6 +47,47 @@ void main() {
     test('unknown roles from a newer backend are skipped, not crashed on', () {
       expect(WeddingRole.fromWire('officiant'), isNull);
       expect(WeddingMembership.fromJson({'weddingId': 'w', 'role': 'officiant'}), isNull);
+    });
+  });
+
+  group('creators/admins (the couple role) edit the wedding', () {
+    test('only the couple can edit, matching backend/lib/roles.js and firestore.rules', () {
+      expect(WeddingRole.values.where((r) => r.canEditWedding), [WeddingRole.couple]);
+    });
+
+    WeddingConfigProvider provider() => WeddingConfigProvider(
+          service: _FakeWeddings({'owner-uid': WeddingConfig.blank().copyWith(brideName: 'Priya')}),
+          authService: _FakeAuth(),
+        );
+
+    test('a creator opens the builder on the shared wedding, not their own', () async {
+      final p = provider();
+      await p.loadForMember('owner-uid', isOwner: false, canEdit: true);
+      expect(p.isLoaded, isTrue);
+      expect(p.config!.brideName, 'Priya');
+      expect(p.ownerUid, 'owner-uid'); // the builder saves and uploads here
+      expect(p.isOwnerMode, isTrue);
+    });
+
+    test('wedding party, guests and vendors only view it', () async {
+      final p = provider();
+      await p.loadForMember('owner-uid', isOwner: false);
+      expect(p.isLoaded, isTrue);
+      expect(p.ownerUid, isNull);
+      expect(p.isOwnerMode, isFalse);
+    });
+
+    test("a creator never gets a blank wedding when the couple's is gone", () async {
+      final p = provider();
+      await p.loadForMember('deleted-wedding', isOwner: false, canEdit: true);
+      expect(p.notFound, isTrue);
+    });
+
+    test('the account that made it can start from blank', () async {
+      final p = provider();
+      await p.loadForMember('new-owner', isOwner: true);
+      expect(p.isLoaded, isTrue);
+      expect(p.ownerUid, 'new-owner');
     });
   });
 
