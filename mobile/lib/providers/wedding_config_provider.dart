@@ -42,6 +42,15 @@ class WeddingConfigProvider extends ChangeNotifier {
   String? get errorMessage => _errorMessage;
   String? get currentSlug => _currentSlug;
 
+  // The open wedding's fixed id (its document id, the owner's uid), for the
+  // RSVP routes. Known for weddings opened by code and from the switcher.
+  String? _weddingId;
+  String? get weddingId => _weddingId;
+
+  /// A wedding opened by its code (as a guest would), rather than one the
+  /// signed-in person belongs to.
+  bool get isViewingByCode => _currentSlug != null && !_isMemberSession && _state != WeddingLoadState.idle;
+
   bool get isLoading => _state == WeddingLoadState.loading;
   bool get isLoaded => _state == WeddingLoadState.loaded;
   bool get hasError => _state == WeddingLoadState.error;
@@ -60,12 +69,19 @@ class WeddingConfigProvider extends ChangeNotifier {
   // ── Actions ───────────────────────────────────────────────────────────────
 
   /// Loads a wedding by slug. Updates state and notifies listeners.
+  /// Opened by code it's always a plain guest view, even for someone
+  /// signed in: nothing of a wedding they belong to (builder access, their
+  /// role) carries over to it.
   Future<void> loadWedding(String slug) async {
     if (slug.trim().isEmpty) return;
 
     _state = WeddingLoadState.loading;
     _errorMessage = null;
     _currentSlug = slug.trim().toLowerCase();
+    _isMemberSession = false;
+    _isOwnerMode = false;
+    _ownerUid = null;
+    _weddingId = null;
     notifyListeners();
 
     try {
@@ -77,6 +93,7 @@ class WeddingConfigProvider extends ChangeNotifier {
       } else {
         _state = WeddingLoadState.loaded;
         _config = result;
+        _weddingId = _service.idForSlug(_currentSlug!);
         await _persistSlug(_currentSlug!);
       }
     } on WeddingDataException catch (e) {
@@ -146,6 +163,7 @@ class WeddingConfigProvider extends ChangeNotifier {
     _isOwnerMode = isOwner || canEdit;
     _ownerUid = isOwner || canEdit ? weddingId : null;
     _currentSlug = null;
+    _weddingId = weddingId;
     notifyListeners();
 
     try {
@@ -176,7 +194,22 @@ class WeddingConfigProvider extends ChangeNotifier {
     _isMemberSession = false;
     _isOwnerMode = false;
     _ownerUid = null;
+    _weddingId = null;
+    _currentSlug = null;
     _service.clearCache();
+    notifyListeners();
+  }
+
+  /// Back from a wedding opened by its code, without signing out: forgets
+  /// it so the app goes back to where the person came from.
+  Future<void> closeViewedWedding() async {
+    _config = null;
+    _state = WeddingLoadState.idle;
+    _errorMessage = null;
+    _currentSlug = null;
+    _weddingId = null;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_prefKeySlug);
     notifyListeners();
   }
 
@@ -198,7 +231,9 @@ class WeddingConfigProvider extends ChangeNotifier {
     _state = WeddingLoadState.idle;
     _errorMessage = null;
     _currentSlug = null;
+    _weddingId = null;
     _isOwnerMode = false;
+    _isMemberSession = false;
     _ownerUid = null;
     _service.clearCache();
 

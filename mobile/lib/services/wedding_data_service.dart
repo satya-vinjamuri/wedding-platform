@@ -20,6 +20,13 @@ class WeddingDataService {
   // Cleared when the user switches weddings or the app restarts.
   final Map<String, WeddingConfig> _cache = {};
 
+  // slug → the wedding's fixed id (its document id, the owner's uid), which
+  // the RSVP routes use.
+  final Map<String, String> _ids = {};
+
+  /// The fixed id of a wedding loaded by its code, once it has loaded.
+  String? idForSlug(String slug) => _ids[slug.trim().toLowerCase()];
+
   static const String _collection = 'weddingApps';
 
   /// Fetches a wedding config by its unique slug (e.g. "satya-and-priya").
@@ -57,6 +64,7 @@ class WeddingDataService {
       }
 
       _cache[normalizedSlug] = config;
+      _ids[normalizedSlug] = snapshot.docs.first.id;
       return config;
     } on FirebaseException catch (e) {
       // Re-throw with a descriptive message so the UI can show a friendly error
@@ -85,6 +93,7 @@ class WeddingDataService {
 
       final config = WeddingConfig.fromFirestore(snapshot.docs.first);
       _cache[normalizedSlug] = config;
+      _ids[normalizedSlug] = snapshot.docs.first.id;
       return config;
     } on FirebaseException catch (e) {
       throw WeddingDataException(

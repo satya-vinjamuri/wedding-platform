@@ -2,20 +2,17 @@ import 'package:flutter/material.dart';
 import '../../theme/brand.dart';
 import 'package:provider/provider.dart';
 
-import '../../main.dart' show AdminProvider, WeddingHomePage;
+import '../../common/layout/wedding_shell.dart';
 import '../../models/wedding_role.dart';
 import '../../providers/account_provider.dart';
 import '../../providers/wedding_config_provider.dart';
 import '../../services/members_service.dart';
-import '../builder/builder_shell.dart';
-import '../chats/chat_list_screen.dart';
 import 'account_menu.dart';
-import 'people_screen.dart';
-import 'wedding_switcher_screen.dart';
 
 /// One wedding, as the signed-in person's role there allows: everyone can
 /// view it; the couple and wedding party have chats; the couple manage
-/// people; the account that made it can edit it.
+/// people; the couple and their creators can edit it. Loads the wedding,
+/// then shows it in tabs (WeddingShell).
 class WeddingHubScreen extends StatefulWidget {
   final WeddingMembership membership;
   const WeddingHubScreen({super.key, required this.membership});
@@ -74,116 +71,43 @@ class _WeddingHubScreenState extends State<WeddingHubScreen> {
     }
   }
 
-  void _push(Widget Function(BuildContext) builder) =>
-      Navigator.of(context).push(MaterialPageRoute(builder: builder));
-
   @override
   Widget build(BuildContext context) {
     final m = widget.membership;
     final configProvider = context.watch<WeddingConfigProvider>();
     final config = configProvider.config;
-    final title = config != null && config.brideName.isNotEmpty ? config.coupleName : m.title;
+    final ready = configProvider.isMemberSession && configProvider.isLoaded && config != null && configProvider.weddingId == m.weddingId;
 
+    // Loaded: the wedding itself, in tabs. Until then, a plain screen that
+    // can still go back to their weddings.
+    if (ready) {
+      return WeddingShell(
+        membership: m,
+        signedIn: true,
+        onExit: _switch,
+        exitLabel: 'Your weddings',
+        onLeave: m.isOwner ? null : _leave,
+      );
+    }
+    final failed = configProvider.notFound || configProvider.hasError;
     return Scaffold(
       appBar: AppBar(
-        leading: IconButton(
-          tooltip: 'Switch wedding',
-          icon: const Icon(Icons.swap_horiz),
-          onPressed: _switch,
-        ),
-        title: Text(title),
-        actions: [
-          if (!m.isOwner)
-            IconButton(tooltip: 'Leave this wedding', icon: const Icon(Icons.exit_to_app), onPressed: _leave),
-          const AccountMenuButton(),
-        ],
+        leading: IconButton(tooltip: 'Your weddings', icon: const Icon(Icons.arrow_back), onPressed: _switch),
+        title: Text(m.title),
+        actions: const [AccountMenuButton()],
       ),
-      body: SafeArea(
-        child: Builder(builder: (context) {
-          if (configProvider.isLoading || (config == null && configProvider.state == WeddingLoadState.idle)) {
-            return const Center(child: CircularProgressIndicator());
-          }
-          if (configProvider.notFound || configProvider.hasError) {
-            return Center(
-              child: Padding(
+      body: Center(
+        child: !failed
+            ? const CircularProgressIndicator()
+            : Padding(
                 padding: const EdgeInsets.all(24),
                 child: Column(mainAxisSize: MainAxisSize.min, children: [
                   Text(configProvider.errorMessage ?? 'This wedding is no longer available.', textAlign: TextAlign.center),
                   const SizedBox(height: 12),
                   TextButton(onPressed: _load, child: const Text('Try again')),
+                  TextButton(onPressed: _switch, child: const Text('Back to your weddings')),
                 ]),
               ),
-            );
-          }
-          return ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
-              Row(children: [
-                RoleChip(role: m.role),
-                const SizedBox(width: 8),
-                Text(m.role.youAre, style: TextStyle(color: Brand.mutedInk)),
-              ]),
-              const SizedBox(height: 16),
-              _HubTile(
-                icon: Icons.favorite,
-                title: 'The wedding',
-                subtitle: 'Schedule, story, travel and more',
-                onTap: () => _push((_) => AdminProvider(isAdmin: false, child: WeddingHomePage(config: config!))),
-              ),
-              if (m.role.hasChats)
-                _HubTile(
-                  icon: Icons.chat_bubble_outline,
-                  title: 'Chats',
-                  subtitle: switch (m.role) {
-                    WeddingRole.couple => 'Wedding party group and vendor threads',
-                    WeddingRole.weddingParty => 'Group chat with the couple and wedding party',
-                    WeddingRole.vendor => 'Your thread with the couple',
-                    WeddingRole.guest => '',
-                  },
-                  onTap: () => _push((_) => ChatListScreen(membership: m)),
-                ),
-              if (m.role.canManagePeople)
-                _HubTile(
-                  icon: Icons.people_outline,
-                  title: 'People',
-                  subtitle: 'Invite the wedding party, guests and vendors',
-                  onTap: () => _push((_) => PeopleScreen(membership: m)),
-                ),
-              if (m.role.canEditWedding)
-                _HubTile(
-                  icon: Icons.edit,
-                  title: 'Edit wedding',
-                  subtitle: m.isOwner
-                      ? 'Build your site and app'
-                      : "You're a creator: edit the site, app and guest list",
-                  onTap: () => _push((_) => BuilderShell(config: config!)),
-                ),
-            ],
-          );
-        }),
-      ),
-    );
-  }
-}
-
-class _HubTile extends StatelessWidget {
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  final VoidCallback onTap;
-  const _HubTile({required this.icon, required this.title, required this.subtitle, required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    return Card(
-      margin: const EdgeInsets.only(bottom: 12),
-      child: ListTile(
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        leading: Icon(icon, color: Brand.ink),
-        title: Text(title, style: TextStyle(fontWeight: FontWeight.w600)),
-        subtitle: Text(subtitle),
-        trailing: const Icon(Icons.chevron_right),
-        onTap: onTap,
       ),
     );
   }

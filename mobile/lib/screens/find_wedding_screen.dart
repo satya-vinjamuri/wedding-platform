@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../theme/brand.dart';
 import 'package:provider/provider.dart';
 
+import '../providers/account_provider.dart';
 import '../providers/wedding_config_provider.dart';
 
 /// The guest way in: no account needed. Find a wedding the same two ways as
@@ -51,16 +52,23 @@ class _FindWeddingScreenState extends State<FindWeddingScreen> {
     return slugFromNames(_bride.text, _groom.text, _year!, _month!);
   }
 
-  void _submit(WeddingConfigProvider provider) {
+  Future<void> _submit(WeddingConfigProvider provider) async {
     final target = _target;
     if (provider.isLoading || target == null) return;
     FocusScope.of(context).unfocus();
-    provider.loadWedding(target);
+    final navigator = Navigator.of(context);
+    await provider.loadWedding(target);
+    // Found: close this screen so the wedding is the only thing showing,
+    // not a page on top of it.
+    if (mounted && provider.isLoaded && provider.config != null) {
+      navigator.popUntil((route) => route.isFirst);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final provider = context.watch<WeddingConfigProvider>();
+    final signedIn = context.watch<AccountProvider>().isSignedIn;
     final thisYear = DateTime.now().year;
     // Same years the website offers: last year and the next three.
     final years = [for (var y = thisYear - 1; y <= thisYear + 3; y++) y];
@@ -81,7 +89,9 @@ class _FindWeddingScreenState extends State<FindWeddingScreen> {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  'No account needed. Use the code from your invitation, or search by the couple\'s names.',
+                  signedIn
+                      ? "Look at a wedding by its code or the couple's names. To join it, use an invitation code instead."
+                      : 'No account needed. Use the code from your invitation, or search by the couple\'s names.',
                   style: TextStyle(fontSize: 14, color: Brand.mutedInk),
                   textAlign: TextAlign.center,
                 ),
