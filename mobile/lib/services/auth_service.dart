@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_storage/firebase_storage.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 
 /// Thin wrapper around Firebase Auth for the couple/owner login path.
 ///
@@ -9,10 +10,10 @@ import 'package:firebase_storage/firebase_storage.dart';
 /// project, same email/password credentials, same "must verify email"
 /// rule before the app will treat them as logged in.
 ///
-/// Google sign-in is intentionally not implemented yet — it needs extra
-/// native setup (SHA-1 fingerprints registered with Firebase, iOS URL
-/// schemes) beyond what's needed to get email/password login testable
-/// end-to-end. Email/password covers the couple side of E2E testing.
+/// Google sign-in matches the website's "Continue with Google": the same
+/// Firebase account, and a `users/{uid}` profile written on first sign-in.
+/// iOS needs the REVERSED_CLIENT_ID URL scheme (ios/Runner/Info.plist);
+/// Android needs the app's SHA-1 registered in Firebase.
 class AuthService {
   AuthService({FirebaseAuth? auth, FirebaseFirestore? firestore})
       : _auth = auth ?? FirebaseAuth.instance,
@@ -90,7 +91,55 @@ class AuthService {
     }
   }
 
-  Future<void> signOut() => _auth.signOut();
+  /// Signs in with a Google account. Throws [AuthException] with a
+  /// user-facing message, or [GoogleSignInCancelled] if they backed out.
+  Future<User> signInWithGoogle() async {
+    final GoogleSignInAccount? account;
+    try {
+      account = await _google.signIn();
+    } catch (e) {
+      throw const AuthException("Couldn't open Google sign-in. Please try again.");
+    }
+    if (account == null) throw const GoogleSignInCancelled();
+
+    try {
+      final tokens = await account.authentication;
+      final result = await _auth.signInWithCredential(GoogleAuthProvider.credential(
+        idToken: tokens.idToken,
+        accessToken: tokens.accessToken,
+      ));
+      final user = result.user;
+      if (user == null) throw const AuthException('Something went wrong. Please try again.');
+
+      // Same profile the website writes for Google sign-ins; createdAt only
+      // the first time so later sign-ins don't overwrite it.
+      await _firestore.collection('users').doc(user.uid).set({
+        'name': user.displayName ?? '',
+        'email': user.email ?? '',
+        'provider': 'google',
+        if (result.additionalUserInfo?.isNewUser ?? false) ...{
+          'updatesOptIn': false,
+          'createdAt': DateTime.now().toIso8601String(),
+          'watchedTutorial': false,
+        },
+      }, SetOptions(merge: true));
+      return user;
+    } on FirebaseAuthException catch (e) {
+      await _google.signOut().catchError((_) => null);
+      throw AuthException(_messageForCode(e.code));
+    }
+  }
+
+  // Created on first use, so tests that never touch Google don't need it.
+  GoogleSignIn get _google => _googleSignIn ??= GoogleSignIn(scopes: const ['email']);
+  GoogleSignIn? _googleSignIn;
+
+  /// Signs out of WedDesigner, and of Google so the next sign-in can pick
+  /// another account.
+  Future<void> signOut() async {
+    await _auth.signOut();
+    if (_googleSignIn != null) await _googleSignIn!.signOut().catchError((_) => null);
+  }
 
   /// Permanently deletes the signed-in couple's account, as the web Account
   /// page does: the wedding (so the site and RSVPs stop at once), its guest
@@ -99,17 +148,8 @@ class AuthService {
   /// Firebase only deletes logins that signed in recently, so the couple
   /// re-enters their password first. Throws [AuthException] on failure.
   Future<void> deleteAccount(String password) async {
-    final user = _auth.currentUser;
-    if (user == null || user.email == null) {
-      throw const AuthException('Please log in again, then delete your account.');
-    }
-    try {
-      await user.reauthenticateWithCredential(
-        EmailAuthProvider.credential(email: user.email!, password: password),
-      );
-    } on FirebaseAuthException catch (e) {
-      throw AuthException(_messageForCode(e.code));
-    }
+    await reauthenticate(password);
+    final user = _auth.currentUser!;
 
     final uid = user.uid;
     final wedding = _firestore.collection('weddingApps').doc(uid);
@@ -125,6 +165,22 @@ class AuthService {
 
     try {
       await user.delete();
+    } on FirebaseAuthException catch (e) {
+      throw AuthException(_messageForCode(e.code));
+    }
+  }
+
+  /// Checks the password again, as Firebase requires before deleting a
+  /// login. Throws [AuthException].
+  Future<void> reauthenticate(String password) async {
+    final user = _auth.currentUser;
+    if (user == null || user.email == null) {
+      throw const AuthException('Please log in again, then delete your account.');
+    }
+    try {
+      await user.reauthenticateWithCredential(
+        EmailAuthProvider.credential(email: user.email!, password: password),
+      );
     } on FirebaseAuthException catch (e) {
       throw AuthException(_messageForCode(e.code));
     }
@@ -168,4 +224,9 @@ class AuthException implements Exception {
 
   @override
   String toString() => message;
+}
+
+/// The person closed Google's sign-in sheet without choosing an account.
+class GoogleSignInCancelled implements Exception {
+  const GoogleSignInCancelled();
 }

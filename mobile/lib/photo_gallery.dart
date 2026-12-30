@@ -2,8 +2,8 @@
 
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:flutter_template/theme/wedding_theme.dart';
 import 'package:http/http.dart' as http;
-import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import 'package:flutter_template/common/layout/layout.dart';
 import 'package:cached_network_image/cached_network_image.dart';
@@ -94,14 +94,7 @@ class _DriveGalleryScreenState extends State<DriveGalleryScreen> {
       appBar: AppBar(
         title: Text(
           'Photo Gallery',
-          style: GoogleFonts.playfairDisplay(
-            color: Colors.white,
-            fontWeight: FontWeight.bold,
-            fontSize: 22,
-          ),
         ),
-        backgroundColor: Colors.black,
-        iconTheme: const IconThemeData(color: Colors.white),
       ),
       body: Layout(
         title: "Photo Gallery",
@@ -109,7 +102,7 @@ class _DriveGalleryScreenState extends State<DriveGalleryScreen> {
             ? Center(
                 child: Text(
                   'No gallery has been set up yet.',
-                  style: GoogleFonts.merriweather(fontSize: 15, color: Colors.black54),
+                  style: TextStyle(fontSize: 15, color: SiteStyle.of(context).soft),
                 ),
               )
             : imageUrls == null

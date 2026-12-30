@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
+import '../../theme/brand.dart';
 import 'package:provider/provider.dart';
 
 import '../../models/wedding_config.dart';
 import '../../providers/wedding_config_provider.dart';
-import '../../services/auth_service.dart';
+import '../account/account_menu.dart';
 import '../../services/wedding_config_writer.dart';
 import 'core_info_editor.dart';
 import 'theme_editor.dart';
@@ -49,39 +49,11 @@ class BuilderShell extends StatelessWidget {
     ];
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF7F5F1),
       appBar: AppBar(
-        backgroundColor: Colors.black,
-        iconTheme: const IconThemeData(color: Colors.white),
         title: Text(
-          current.appName.isNotEmpty ? current.appName : 'Build Your Wedding',
-          style: GoogleFonts.playfairDisplay(color: Colors.white, fontWeight: FontWeight.bold),
-        ),
+          current.appName.isNotEmpty ? current.appName : 'Build Your Wedding'),
         actions: [
-          PopupMenuButton<String>(
-            tooltip: 'Account',
-            icon: const Icon(Icons.account_circle, color: Colors.white),
-            onSelected: (value) {
-              if (value == 'logout') {
-                context.read<WeddingConfigProvider>().clearWedding();
-              } else if (value == 'delete') {
-                showDialog<void>(context: context, builder: (_) => const _DeleteAccountDialog());
-              }
-            },
-            itemBuilder: (_) => const [
-              PopupMenuItem(
-                value: 'logout',
-                child: ListTile(leading: Icon(Icons.logout), title: Text('Log out')),
-              ),
-              PopupMenuItem(
-                value: 'delete',
-                child: ListTile(
-                  leading: Icon(Icons.delete_forever, color: Colors.red),
-                  title: Text('Delete account', style: TextStyle(color: Colors.red)),
-                ),
-              ),
-            ],
-          ),
+          const AccountMenuButton(),
         ],
       ),
       body: SafeArea(
@@ -92,9 +64,9 @@ class BuilderShell extends StatelessWidget {
             const Divider(height: 1),
             ...sections.map(
               (s) => ListTile(
-                leading: Icon(s.icon, color: Colors.black87),
-                title: Text(s.title, style: GoogleFonts.merriweather(fontWeight: FontWeight.w600)),
-                subtitle: Text(s.subtitle, style: GoogleFonts.merriweather(fontSize: 12, color: Colors.grey[600])),
+                leading: Icon(s.icon, color: Brand.ink),
+                title: Text(s.title, style: TextStyle(fontWeight: FontWeight.w600)),
+                subtitle: Text(s.subtitle, style: TextStyle(fontSize: 12, color: Brand.mutedInk)),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: s.builder)),
               ),
@@ -102,98 +74,6 @@ class BuilderShell extends StatelessWidget {
           ],
         ),
       ),
-    );
-  }
-}
-
-/// Confirms and deletes the couple's account (App Store Guideline 5.1.1(v)).
-/// Asks for the password again because Firebase requires a recent sign-in.
-class _DeleteAccountDialog extends StatefulWidget {
-  const _DeleteAccountDialog();
-
-  @override
-  State<_DeleteAccountDialog> createState() => _DeleteAccountDialogState();
-}
-
-class _DeleteAccountDialogState extends State<_DeleteAccountDialog> {
-  final _password = TextEditingController();
-  bool _deleting = false;
-  String? _error;
-
-  @override
-  void dispose() {
-    _password.dispose();
-    super.dispose();
-  }
-
-  Future<void> _delete() async {
-    if (_password.text.isEmpty) {
-      setState(() => _error = 'Enter your password to confirm.');
-      return;
-    }
-    setState(() {
-      _deleting = true;
-      _error = null;
-    });
-    final provider = context.read<WeddingConfigProvider>();
-    final messenger = ScaffoldMessenger.of(context);
-    final navigator = Navigator.of(context);
-    try {
-      await provider.deleteOwnerAccount(_password.text);
-      navigator.pop();
-      messenger.showSnackBar(const SnackBar(content: Text('Your account has been deleted.')));
-    } on AuthException catch (e) {
-      if (mounted) setState(() { _deleting = false; _error = e.message; });
-    } catch (_) {
-      if (mounted) {
-        setState(() {
-          _deleting = false;
-          _error = "We couldn't delete your account. Please try again.";
-        });
-      }
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      title: const Text('Delete your account?'),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text(
-            'This permanently deletes your account, your wedding site and app, '
-            'your guest list and RSVPs, and your photos. It can\'t be undone.',
-          ),
-          const SizedBox(height: 16),
-          TextField(
-            controller: _password,
-            obscureText: true,
-            enabled: !_deleting,
-            decoration: const InputDecoration(
-              labelText: 'Password',
-              border: OutlineInputBorder(),
-            ),
-            onSubmitted: (_) => _delete(),
-          ),
-          if (_error != null) ...[
-            const SizedBox(height: 8),
-            Text(_error!, style: const TextStyle(color: Colors.red)),
-          ],
-        ],
-      ),
-      actions: [
-        TextButton(
-          onPressed: _deleting ? null : () => Navigator.of(context).pop(),
-          child: const Text('Cancel'),
-        ),
-        TextButton(
-          onPressed: _deleting ? null : _delete,
-          style: TextButton.styleFrom(foregroundColor: Colors.red),
-          child: Text(_deleting ? 'Deleting…' : 'Delete account'),
-        ),
-      ],
     );
   }
 }
@@ -234,7 +114,7 @@ class _PublishBannerState extends State<_PublishBanner> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not update: $e'), backgroundColor: Colors.red),
+          SnackBar(content: Text('Could not update: $e'), backgroundColor: Brand.danger),
         );
       }
     } finally {
@@ -255,7 +135,7 @@ class _PublishBannerState extends State<_PublishBanner> {
       child: Row(
         children: [
           Icon(isPublished ? Icons.check_circle : Icons.hourglass_empty,
-              color: isPublished ? Colors.green[700] : Colors.orange[700]),
+              color: isPublished ? Brand.success : Brand.rose),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
@@ -263,12 +143,12 @@ class _PublishBannerState extends State<_PublishBanner> {
               children: [
                 Text(
                   isPublished ? 'Your wedding is live' : 'Not published yet',
-                  style: GoogleFonts.merriweather(fontWeight: FontWeight.bold),
+                  style: TextStyle(fontWeight: FontWeight.bold),
                 ),
                 if (widget.config.websiteSlug.isNotEmpty)
                   Text(
                     widget.config.websiteSlug,
-                    style: GoogleFonts.merriweather(fontSize: 12, color: Colors.grey[700]),
+                    style: TextStyle(fontSize: 12, color: Brand.mutedInk),
                   ),
               ],
             ),

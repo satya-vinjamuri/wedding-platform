@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
+import '../theme/brand.dart';
 import 'package:provider/provider.dart';
 
 import '../providers/wedding_config_provider.dart';
@@ -7,7 +7,8 @@ import 'find_wedding_screen.dart';
 import 'login_screen.dart';
 
 /// App landing screen — brand mark + two entry actions (find a wedding by
-/// code, or log in as a couple). If a wedding code was remembered from a
+/// code without an account, or log in: couple, wedding party, guest or
+/// vendor). If a wedding code was remembered from a
 /// prior session, it auto-loads in the background while this is shown.
 class HomeScreen extends StatefulWidget {
   final String? prefilledSlug;
@@ -18,10 +19,6 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  static const _brandBlack = Color(0xFF0D0208);
-  static const _titleColor = Color(0xFF1A1A1A);
-  static const _taglineColor = Color(0xFF9A8890);
-
   @override
   void initState() {
     super.initState();
@@ -36,101 +33,52 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
+    void go(Widget screen) => Navigator.of(context).push(MaterialPageRoute(builder: (_) => screen));
     return Scaffold(
       body: Stack(
         fit: StackFit.expand,
         children: [
-          Image.asset('assets/images/floral-bg-2.jpg', fit: BoxFit.cover),
-          Container(color: Colors.white.withValues(alpha: 0.8)),
+          Image.asset('assets/images/floral-bg-2.jpg', fit: BoxFit.cover, cacheWidth: 900),
+          Container(color: Brand.background.withValues(alpha: 0.9)),
           SafeArea(
             child: Center(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 40),
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.symmetric(horizontal: 32),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Container(
-                      width: 56,
-                      height: 56,
-                      margin: const EdgeInsets.only(bottom: 24),
-                      decoration: const BoxDecoration(
-                        shape: BoxShape.circle,
-                        border: Border.fromBorderSide(
-                          BorderSide(color: _brandBlack, width: 1.5),
-                        ),
-                      ),
-                      child: const Icon(Icons.favorite, color: _brandBlack, size: 22),
-                    ),
+                    Text('WEDDING WEBSITES & RSVPS', style: Brand.eyebrow(color: Brand.rose), textAlign: TextAlign.center),
+                    const SizedBox(height: 16),
+                    Brand.wordmark(fontSize: 36),
+                    const SizedBox(height: 14),
                     Text(
-                      'WedDesigner',
+                      'Your wedding, beautifully planned.',
                       textAlign: TextAlign.center,
-                      style: GoogleFonts.playfairDisplay(
-                        fontSize: 34,
-                        fontWeight: FontWeight.w600,
-                        color: _titleColor,
-                        letterSpacing: 0.3,
-                        height: 1,
-                      ),
+                      style: Brand.serif(fontSize: 18, color: Brand.mutedInk).copyWith(fontStyle: FontStyle.italic),
                     ),
-                    const SizedBox(height: 10),
-                    Text(
-                      'YOUR WEDDING, BEAUTIFULLY PLANNED',
-                      textAlign: TextAlign.center,
-                      style: GoogleFonts.inter(
-                        fontSize: 14,
-                        letterSpacing: 1.5,
-                        color: _taglineColor,
-                      ),
-                    ),
-                    const SizedBox(height: 56),
+                    const SizedBox(height: 48),
                     SizedBox(
                       width: double.infinity,
                       child: ElevatedButton(
-                        onPressed: () => Navigator.of(context).push(
-                          MaterialPageRoute(builder: (_) => const FindWeddingScreen()),
-                        ),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: _brandBlack,
-                          foregroundColor: Colors.white,
-                          minimumSize: const Size.fromHeight(52),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          elevation: 0,
-                        ),
-                        child: Text(
-                          'Find Wedding',
-                          style: GoogleFonts.inter(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w600,
-                            letterSpacing: 0.3,
-                          ),
-                        ),
+                        onPressed: () => go(const FindWeddingScreen()),
+                        child: const Text("I'm a guest"),
                       ),
                     ),
-                    const SizedBox(height: 14),
+                    const SizedBox(height: 12),
                     SizedBox(
                       width: double.infinity,
                       child: OutlinedButton(
-                        onPressed: () => Navigator.of(context).push(
-                          MaterialPageRoute(builder: (_) => const LoginScreen()),
-                        ),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: _titleColor,
-                          side: const BorderSide(color: _titleColor, width: 1.5),
-                          minimumSize: const Size.fromHeight(52),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                        ),
-                        child: Text(
-                          'Couple Log In',
-                          style: GoogleFonts.inter(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w600,
-                            letterSpacing: 0.3,
-                          ),
-                        ),
+                        onPressed: () => go(const LoginScreen(forCouple: true)),
+                        child: const Text("We're the couple"),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    TextButton(
+                      onPressed: () => go(const LoginScreen(forCouple: false)),
+                      child: const Text(
+                        'Invited to help, or in the wedding party? Sign in',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(fontSize: 13, color: Brand.mutedInk, decoration: TextDecoration.underline),
                       ),
                     ),
                   ],

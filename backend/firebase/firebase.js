@@ -9,6 +9,11 @@ const admin = require('firebase-admin');
 // 3. firebase/serviceAccount.json, for local development only. It is
 //    git-ignored: never commit a key.
 function credential() {
+    // Tests run against the local Firebase emulators: never use a real key
+    // then, so a test can't touch live data.
+    if (process.env.FIRESTORE_EMULATOR_HOST) {
+        return null;
+    }
     if (process.env.FIREBASE_SERVICE_ACCOUNT) {
         return admin.credential.cert(JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT));
     }
@@ -22,7 +27,8 @@ function credential() {
     throw new Error('No Firebase credentials: set FIREBASE_SERVICE_ACCOUNT to the service account JSON.');
 }
 
-admin.initializeApp({ credential: credential() });
+const cred = credential();
+admin.initializeApp(cred ? { credential: cred } : { projectId: process.env.GCLOUD_PROJECT || 'demo-weddesigner' });
 
 const db = admin.firestore();
 

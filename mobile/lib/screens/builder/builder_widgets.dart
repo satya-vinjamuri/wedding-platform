@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
+import '../../theme/brand.dart';
 
 /// Shared chrome for every builder editor screen: black app bar with a
 /// title and a "Save" action that shows a spinner while `onSave` runs and
@@ -31,7 +31,7 @@ class _EditorScaffoldState extends State<EditorScaffold> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not save: $e'), backgroundColor: Colors.red),
+          SnackBar(content: Text('Could not save: $e'), backgroundColor: Brand.danger),
         );
       }
     } finally {
@@ -42,14 +42,9 @@ class _EditorScaffoldState extends State<EditorScaffold> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF7F5F1),
       appBar: AppBar(
-        backgroundColor: Colors.black,
-        iconTheme: const IconThemeData(color: Colors.white),
         title: Text(
-          widget.title,
-          style: GoogleFonts.playfairDisplay(color: Colors.white, fontWeight: FontWeight.bold),
-        ),
+          widget.title),
         actions: [
           TextButton(
             onPressed: _isSaving ? null : _handleSave,
@@ -57,9 +52,9 @@ class _EditorScaffoldState extends State<EditorScaffold> {
                 ? const SizedBox(
                     width: 18,
                     height: 18,
-                    child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                    child: CircularProgressIndicator(color: Brand.ink, strokeWidth: 2),
                   )
-                : const Text('Save', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                : const Text('Save', style: TextStyle(color: Brand.rose, fontWeight: FontWeight.w600)),
           ),
         ],
       ),
@@ -83,7 +78,7 @@ class SectionHeader extends StatelessWidget {
       padding: const EdgeInsets.only(top: 20, bottom: 8),
       child: Text(
         text,
-        style: GoogleFonts.playfairDisplay(fontSize: 16, fontWeight: FontWeight.bold),
+        style: Brand.serif(fontSize: 16, fontWeight: FontWeight.bold),
       ),
     );
   }
@@ -128,10 +123,10 @@ class ToggleRow extends StatelessWidget {
   Widget build(BuildContext context) {
     return SwitchListTile(
       contentPadding: EdgeInsets.zero,
-      title: Text(label, style: GoogleFonts.merriweather(fontSize: 15)),
+      title: Text(label, style: TextStyle(fontSize: 15)),
       value: value,
       onChanged: onChanged,
-      activeColor: Colors.black,
+      activeColor: Brand.rose,
     );
   }
 }
@@ -158,9 +153,9 @@ class ImagePickerTile extends StatelessWidget {
         height: 160,
         width: double.infinity,
         decoration: BoxDecoration(
-          color: Colors.grey[200],
+          color: Brand.muted,
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: Colors.grey[400]!),
+          border: Border.all(color: Brand.border),
         ),
         clipBehavior: Clip.antiAlias,
         child: Stack(
@@ -178,7 +173,7 @@ class ImagePickerTile extends StatelessWidget {
                 bottom: 8,
                 child: Container(
                   padding: const EdgeInsets.all(6),
-                  decoration: const BoxDecoration(color: Colors.black, shape: BoxShape.circle),
+                  decoration: const BoxDecoration(color: Brand.ink, shape: BoxShape.circle),
                   child: const Icon(Icons.edit, color: Colors.white, size: 16),
                 ),
               ),
@@ -206,8 +201,8 @@ class AddButton extends StatelessWidget {
         icon: const Icon(Icons.add),
         label: Text(label),
         style: OutlinedButton.styleFrom(
-          foregroundColor: Colors.black,
-          side: const BorderSide(color: Colors.black),
+          foregroundColor: Brand.ink,
+          side: const BorderSide(color: Brand.input),
           padding: const EdgeInsets.symmetric(vertical: 12),
         ),
       ),
@@ -239,7 +234,7 @@ class RemovableCard extends StatelessWidget {
               child: IconButton(
                 icon: const Icon(Icons.close, size: 18),
                 onPressed: onRemove,
-                color: Colors.grey[600],
+                color: Brand.mutedInk,
               ),
             ),
           ],

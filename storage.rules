@@ -1,6 +1,6 @@
 rules_version = '2';
 
-// Storage rules for WedDesigner (same as the rules deployed today).
+// Storage rules for WedDesigner.
 // Photos are shown to guests through their download URLs, which carry their
 // own access token, so reads here stay owner-only.
 service firebase.storage {
@@ -11,9 +11,15 @@ service firebase.storage {
       allow read, write: if request.auth != null && request.auth.uid == userId;
     }
 
-    // Wedding photos uploaded from the dashboard and the app.
+    // Wedding photos uploaded from the dashboard and the app: the account
+    // that made the wedding, and anyone it added as a creator/admin (role
+    // 'couple' in weddingApps/{id}/members, see firestore.rules).
     match /weddingApps/{userId}/{allPaths=**} {
-      allow read, write: if request.auth != null && request.auth.uid == userId;
+      allow read, write: if request.auth != null && (
+        request.auth.uid == userId
+        || (firestore.exists(/databases/(default)/documents/weddingApps/$(userId)/members/$(request.auth.uid))
+            && firestore.get(/databases/(default)/documents/weddingApps/$(userId)/members/$(request.auth.uid)).data.role == 'couple')
+      );
     }
   }
 }

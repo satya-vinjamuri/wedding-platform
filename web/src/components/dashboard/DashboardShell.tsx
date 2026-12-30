@@ -38,6 +38,8 @@ type Props = {
     onAccount: () => void;
     onHelp: () => void;
     onLogout: () => void;
+    /** Shown under the couple's names: which wedding is being edited, and joining one. */
+    weddingSwitcher?: React.ReactNode;
     children: React.ReactNode;
 };
 
@@ -80,7 +82,7 @@ function SaveStatus({ saveState }: { saveState: SaveState }) {
 }
 
 function Sidebar({
-    items, activeKey, onSelect, coupleNames, weddingDate, onAccount, onHelp, onLogout,
+    items, activeKey, onSelect, coupleNames, weddingDate, onAccount, onHelp, onLogout, weddingSwitcher,
 }: Omit<Props, "children" | "saveState" | "onSave" | "siteUrl">) {
     const progressItems = items.filter((i) => i.key !== "guests");
     const done = progressItems.filter((i) => i.complete).length;
@@ -116,6 +118,7 @@ function Sidebar({
                         <div className="h-full rounded-full bg-brand transition-all" style={{ width: `${(done / Math.max(progressItems.length, 1)) * 100}%` }} />
                     </div>
                 </div>
+                {weddingSwitcher}
             </div>
 
             <nav className="mt-4 flex-1 space-y-5 overflow-y-auto px-3 pb-4">

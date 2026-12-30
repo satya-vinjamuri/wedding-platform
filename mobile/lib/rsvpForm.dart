@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:flutter_template/theme/wedding_theme.dart';
 import 'package:http/http.dart' as http;
-import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import 'package:flutter_template/providers/wedding_config_provider.dart';
 
@@ -107,7 +107,6 @@ class _RSVPFormScreenState extends State<RSVPFormScreen> {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
               content: Text("Thank you for confirming your RSVP!"),
-              backgroundColor: Colors.black,
             ),
           );
         }
@@ -131,20 +130,13 @@ class _RSVPFormScreenState extends State<RSVPFormScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Text('RSVP',
-            style: GoogleFonts.playfairDisplay(
-              color: Colors.white,
-              fontWeight: FontWeight.bold,
-              fontSize: 22,
-            )),
-        backgroundColor: Colors.black,
-        iconTheme: const IconThemeData(color: Colors.white),
+        title: const Text('RSVP'),
       ),
       body: Padding(
         padding: const EdgeInsets.all(24.0),
         child: loading
-            ? const Center(
-                child: CircularProgressIndicator(color: Colors.black))
+            ? Center(
+                child: CircularProgressIndicator(color: SiteStyle.of(context).ink))
             : SingleChildScrollView(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -192,9 +184,9 @@ class _RSVPFormScreenState extends State<RSVPFormScreen> {
                               },
                               child: Text(
                                 'Look Up Invitation',
-                                style: GoogleFonts.playfairDisplay(
+                                style: TextStyle(
                                   fontSize: 18,
-                                  fontWeight: FontWeight.bold,
+                                  fontWeight: FontWeight.w600,
                                 ),
                               ),
                             ),
@@ -219,10 +211,7 @@ class _RSVPFormScreenState extends State<RSVPFormScreen> {
                       Text(
                         nameController.text.trim() +
                             ((allowedGuests ?? 0) > 1 ? ' and family' : ''),
-                        style: GoogleFonts.playfairDisplay(
-                          fontSize: 24,
-                          fontWeight: FontWeight.bold,
-                        ),
+                        style: SiteStyle.of(context).display(fontSize: 24,),
                       ),
                       const SizedBox(height: 20),
                       ...invitedEvents.map((event) => Padding(

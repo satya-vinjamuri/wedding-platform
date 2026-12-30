@@ -32,11 +32,11 @@ export default function PrivacyPolicy() {
                     <li>Your name and email address, and whether you asked for product updates.</li>
                     <li>Everything you add to your wedding: names, dates, venues, schedule, travel, story, wedding party, registry links, FAQs, contacts, announcements and settings, including any site or guest passwords you set.</li>
                     <li>Photos you upload from your computer, camera or photo library.</li>
-                    <li>Your guest list: the names and phone numbers you enter, and which events each guest is invited to.</li>
+                    <li>Your guest list: the names of the people on each invitation, any phone numbers and email addresses you enter, how many plus-ones each invitation allows, and which events each guest is invited to.</li>
                 </ul>
                 <p><strong className="font-medium text-foreground">From guests</strong></p>
                 <ul>
-                    <li>When you RSVP, your name and phone number are used to find your invitation, and your answers (attending or not, and how many people) are saved for the couple.</li>
+                    <li>When you RSVP, you search for your name to find your invitation. Your answers are saved for the couple: who on the invitation is attending each event, the name of any guest you bring, and meal choices if the couple asks for them.</li>
                     <li>You don&rsquo;t need an account. The app remembers the last wedding code you opened, and that you entered its password, on your device only.</li>
                 </ul>
                 <p><strong className="font-medium text-foreground">From anyone who contacts us</strong></p>
@@ -81,7 +81,7 @@ export default function PrivacyPolicy() {
                     forms are kept until we delete them; ask us and we will.
                 </p>
                 <p>
-                    Guests who want an RSVP or their phone number removed can ask the couple, who can edit their guest
+                    Guests who want an RSVP or their contact details removed can ask the couple, who can edit their guest
                     list, or write to us.
                 </p>
 

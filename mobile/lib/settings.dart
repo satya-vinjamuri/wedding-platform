@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_template/theme/wedding_theme.dart';
 import 'package:provider/provider.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:flutter_template/providers/wedding_config_provider.dart';
 
 class SettingsScreen extends StatelessWidget {
@@ -14,23 +14,17 @@ class SettingsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final config = context.watch<WeddingConfigProvider>().config;
-    final passwordRequired = config?.enablePassword ?? false;
+    // Signed-in members never see the guest password, so nothing to lock.
+    final passwordRequired = (config?.enablePassword ?? false) &&
+        !context.watch<WeddingConfigProvider>().isMemberSession;
     final faqs = config?.faqs ?? const [];
     final contacts = config?.contactInfo ?? const [];
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF7F5F1),
       appBar: AppBar(
         title: Text(
           'Settings',
-          style: GoogleFonts.playfairDisplay(
-            color: Colors.white,
-            fontWeight: FontWeight.bold,
-            fontSize: 22,
-          ),
         ),
-        backgroundColor: Colors.black,
-        iconTheme: const IconThemeData(color: Colors.white),
       ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(24.0),
@@ -43,17 +37,9 @@ class SettingsScreen extends StatelessWidget {
                 icon: const Icon(Icons.lock),
                 label: Text(
                   'Lock App (Require Re-authentication)',
-                  style: GoogleFonts.playfairDisplay(
+                  style: TextStyle(
                     fontSize: 16,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.black,
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(vertical: 16),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(4),
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
               ),
@@ -65,19 +51,17 @@ class SettingsScreen extends StatelessWidget {
               ExpansionTile(
                 title: Text(
                   'FAQs',
-                  style: GoogleFonts.playfairDisplay(
+                  style: TextStyle(
                     fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.black,
+                    fontWeight: FontWeight.w600,
+                    color: SiteStyle.of(context).ink,
                   ),
                 ),
                 children: faqs
                     .map(
                       (faq) => ListTile(
-                        title: Text(
-                          'Q: ${faq.displayQuestion}\nA: ${faq.answer}',
-                          style: GoogleFonts.playfairDisplay(fontSize: 16),
-                        ),
+                        title: Text(faq.displayQuestion, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+                        subtitle: Text(faq.answer, style: TextStyle(fontSize: 15, height: 1.45, color: SiteStyle.of(context).soft)),
                       ),
                     )
                     .toList(),
@@ -90,10 +74,10 @@ class SettingsScreen extends StatelessWidget {
               ExpansionTile(
                 title: Text(
                   'Contact Information',
-                  style: GoogleFonts.playfairDisplay(
+                  style: TextStyle(
                     fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.black,
+                    fontWeight: FontWeight.w600,
+                    color: SiteStyle.of(context).ink,
                   ),
                 ),
                 children: contacts
@@ -101,7 +85,7 @@ class SettingsScreen extends StatelessWidget {
                       (contact) => ListTile(
                         title: Text(
                           contact.name,
-                          style: GoogleFonts.playfairDisplay(
+                          style: TextStyle(
                             fontSize: 16,
                             fontWeight: FontWeight.w600,
                           ),
@@ -110,7 +94,7 @@ class SettingsScreen extends StatelessWidget {
                           [contact.email, contact.phone]
                               .where((s) => s.isNotEmpty)
                               .join(' · '),
-                          style: GoogleFonts.merriweather(fontSize: 14),
+                          style: TextStyle(fontSize: 14),
                         ),
                       ),
                     )
@@ -122,7 +106,7 @@ class SettingsScreen extends StatelessWidget {
                 padding: const EdgeInsets.only(top: 16),
                 child: Text(
                   'No FAQs or contact info have been added yet.',
-                  style: GoogleFonts.merriweather(fontSize: 15, color: Colors.black54),
+                  style: TextStyle(fontSize: 15, color: SiteStyle.of(context).soft),
                 ),
               ),
           ],

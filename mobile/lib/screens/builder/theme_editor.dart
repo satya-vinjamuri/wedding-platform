@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import '../../theme/brand.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:provider/provider.dart';
 
@@ -67,7 +68,7 @@ class _ThemeEditorState extends State<ThemeEditor> {
               color: color,
               shape: BoxShape.circle,
               border: Border.all(
-                color: isSelected ? Colors.black : Colors.grey[300]!,
+                color: isSelected ? Brand.rose : Brand.border,
                 width: isSelected ? 3 : 1,
               ),
             ),
