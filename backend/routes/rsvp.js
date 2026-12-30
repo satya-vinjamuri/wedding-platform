@@ -156,12 +156,13 @@ async function requireOwner(req, res, next) {
   }
 
   try {
-    const wedding = await getWeddingById(decoded.uid);
-    if (!wedding) {
-      return res.status(404).json({ error: 'Save your wedding first, then add guests.' });
-    }
-    req.guestsRef = wedding.ref.collection('guests');
-    req.weddingData = wedding.data;
+    // The guest list lives at weddingApps/{uid}/guests. It works before the
+    // wedding has been saved or given a code: the couple can build their list
+    // first, and it stays put when they save or change the code later.
+    const ref = db.collection('weddingApps').doc(decoded.uid);
+    const snap = await ref.get();
+    req.guestsRef = ref.collection('guests');
+    req.weddingData = snap.exists ? snap.data() : {};
     return next();
   } catch (error) {
     console.error('Error checking wedding owner:', error);
@@ -318,7 +319,10 @@ router.get('/:slug/guests', requireOwner, async (req, res) => {
         const r = responseFor(g, e);
         if (r) replies[e.id] = r;
       });
-      return { ...serializeGuest(doc), invitedEvents: invited.map((e) => e.id), eventResponses: replies };
+      // With no saved schedule yet, hand back the stored event ids untouched
+      // so the dashboard can match them to events the couple hasn't saved.
+      const invitedIds = events.length ? invited.map((e) => e.id) : (Array.isArray(g.invitedEvents) ? g.invitedEvents : []);
+      return { ...serializeGuest(doc), invitedEvents: invitedIds, eventResponses: replies };
     });
     return res.status(200).json({ guests });
   } catch (error) {
