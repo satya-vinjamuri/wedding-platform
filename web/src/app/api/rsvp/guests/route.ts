@@ -21,7 +21,7 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
     const body = await req.json();
-    const { guests } = body || {};
+    const { guests, importName } = body || {};
 
     if (!Array.isArray(guests) || guests.length === 0) {
         return NextResponse.json({ error: 'A non-empty guests array is required' }, { status: 400 });
@@ -31,7 +31,7 @@ export async function POST(req: NextRequest) {
         const res = await fetch(`${BACKEND_BASE_URL}/api/rsvp/mine/guests`, {
             method: 'POST',
             headers: ownerAuthHeaders(req, { 'Content-Type': 'application/json' }),
-            body: JSON.stringify({ guests }),
+            body: JSON.stringify({ guests, ...(typeof importName === 'string' && importName ? { importName } : {}) }),
         });
 
         const data = await res.json();

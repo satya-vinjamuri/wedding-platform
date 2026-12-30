@@ -454,6 +454,8 @@ function ownerGuest(doc, events) {
     id: doc.id,
     name: g.name || '',
     phone: g.phone || '',
+    // Which spreadsheet import added it, so a whole import can be taken back.
+    importBatch: g.importBatch && g.importBatch.id ? { id: g.importBatch.id, name: g.importBatch.name || '' } : null,
     email: g.email || '',
     members: membersOf(g).map((m) => ({ id: m.id, name: m.name })),
     plusOnes: plusOneCount(g),
@@ -549,7 +551,9 @@ router.get('/:slug/guests', requireOwner, async (req, res) => {
 });
 
 // POST /mine/guests — add one or many invitations.
-// body: { guests: [{ name?, members?, plusOnes?, allowedGuests?, phone?, email?, invitedEvents? }] }
+// body: { guests: [{ name?, members?, plusOnes?, allowedGuests?, phone?, email?, invitedEvents? }],
+//         importName? } — importName (the file's name) tags every invitation
+//         from one spreadsheet import, so the couple can remove that import.
 router.post('/:slug/guests', requireOwner, async (req, res) => {
   const guests = Array.isArray(req.body?.guests) ? req.body.guests : null;
   if (!guests || guests.length === 0) {
@@ -558,6 +562,9 @@ router.post('/:slug/guests', requireOwner, async (req, res) => {
   if (guests.length > 2000) {
     return res.status(400).json({ error: 'Import at most 2,000 invitations at a time.' });
   }
+
+  const importName = typeof req.body?.importName === 'string' ? req.body.importName.trim().slice(0, 120) : '';
+  const importBatch = importName ? { id: req.guestsRef.doc().id, name: importName, at: new Date() } : null;
 
   try {
     const events = scheduleEvents(req.weddingData || {});
@@ -581,6 +588,7 @@ router.post('/:slug/guests', requireOwner, async (req, res) => {
           smsOptIn: false,
           respondedAt: null,
           createdAt: new Date(),
+          ...(importBatch ? { importBatch } : {}),
         };
         batch.set(ref, payload);
         created.push({ ref, payload });
@@ -593,6 +601,37 @@ router.post('/:slug/guests', requireOwner, async (req, res) => {
   } catch (error) {
     console.error('Error importing guests:', error);
     return res.status(500).json({ error: 'Failed to import guests.' });
+  }
+});
+
+// POST /mine/guests/remove — take invitations off the list.
+// body: { ids: [guestId, ...] } or { all: true }. The page confirms first.
+router.post('/:slug/guests/remove', requireOwner, async (req, res) => {
+  const body = req.body || {};
+  const all = body.all === true;
+  const ids = Array.isArray(body.ids) ? [...new Set(body.ids.filter(isDocId))] : [];
+  if (!all && ids.length === 0) {
+    return res.status(400).json({ error: 'Choose the invitations to remove.' });
+  }
+  if (ids.length > 5000) {
+    return res.status(400).json({ error: 'Remove at most 5,000 invitations at a time.' });
+  }
+
+  try {
+    const refs = all
+      ? (await req.guestsRef.get()).docs.map((d) => req.guestsRef.doc(d.id))
+      : ids.map((id) => req.guestsRef.doc(id));
+    // Firestore batches hold at most 500 writes.
+    for (let i = 0; i < refs.length; i += 450) {
+      const batch = db.batch();
+      refs.slice(i, i + 450).forEach((ref) => batch.delete(ref));
+      // eslint-disable-next-line no-await-in-loop
+      await batch.commit();
+    }
+    return res.status(200).json({ removed: refs.length });
+  } catch (error) {
+    console.error('Error removing guests:', error);
+    return res.status(500).json({ error: "Couldn't remove those invitations. Please try again." });
   }
 });
 

@@ -126,7 +126,8 @@ export default function GuestImport({ open, onOpenChange, weddingEvents, onImpor
             const res = await authedFetch('/api/rsvp/guests', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ guests: invitations }),
+                // The file's name tags this import, so it can be removed as a whole.
+                body: JSON.stringify({ guests: invitations, importName: fileName }),
             });
             const data = await res.json().catch(() => ({}));
             if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);

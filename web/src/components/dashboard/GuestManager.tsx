@@ -15,6 +15,7 @@ import type { EventSummaryItem, GuestRecord, RsvpSettings } from '@/lib/rsvpType
 import { cn } from '@/lib/utils';
 import GuestDialog from './GuestDialog';
 import GuestImport from './GuestImport';
+import RemoveGuestsDialog, { type RemoveRequest } from './RemoveGuestsDialog';
 import RsvpReminders from './RsvpReminders';
 
 type RsvpStatus = GuestRecord['rsvpStatus'];
@@ -59,6 +60,11 @@ export default function GuestManager({ eventSummary, slug, weddingEvents, refres
     const [editing, setEditing] = useState<GuestRecord | null>(null);
     const [dialogOpen, setDialogOpen] = useState(false);
     const [importOpen, setImportOpen] = useState(false);
+
+    // Taking invitations back off the list: the ones ticked, a whole import,
+    // or all of them, always after a confirm step.
+    const [selected, setSelected] = useState<Set<string>>(new Set());
+    const [removeRequest, setRemoveRequest] = useState<RemoveRequest | null>(null);
 
     const fetchGuests = async () => {
         setLoading(true);
@@ -108,6 +114,56 @@ export default function GuestManager({ eventSummary, slug, weddingEvents, refres
     const openEdit = (g: GuestRecord) => {
         setEditing(g);
         setDialogOpen(true);
+    };
+
+    // Keep the selection to invitations still on the list.
+    useEffect(() => {
+        setSelected((prev) => {
+            const ids = new Set(guests.map((g) => g.id));
+            const next = new Set([...prev].filter((id) => ids.has(id)));
+            return next.size === prev.size ? prev : next;
+        });
+    }, [guests]);
+
+    const toggle = (id: string) =>
+        setSelected((prev) => {
+            const next = new Set(prev);
+            if (next.has(id)) next.delete(id);
+            else next.add(id);
+            return next;
+        });
+
+    // Each spreadsheet import, newest first by appearance, with its size.
+    const imports = useMemo(() => {
+        const byId = new Map<string, { id: string; name: string; count: number }>();
+        guests.forEach((g) => {
+            const b = g.importBatch;
+            if (!b) return;
+            const entry = byId.get(b.id) || { id: b.id, name: b.name || 'Spreadsheet', count: 0 };
+            entry.count++;
+            byId.set(b.id, entry);
+        });
+        return [...byId.values()];
+    }, [guests]);
+
+    const removeMany = async ({ all, guests: chosen }: RemoveRequest) => {
+        try {
+            const res = await authedFetch('/api/rsvp/guests/remove', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(all ? { all: true } : { ids: chosen.map((g) => g.id) }),
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+            const n = typeof data.removed === 'number' ? data.removed : chosen.length;
+            toast.success(`Removed ${n} invitation${n === 1 ? '' : 's'}`);
+            setSelected(new Set());
+            setRemoveRequest(null);
+            await refreshAll();
+        } catch (err) {
+            console.error('Failed to remove guests:', err);
+            toast.error("We couldn't remove those invitations. Please try again.");
+        }
     };
 
     const removeGuest = async (guest: GuestRecord) => {
@@ -162,6 +218,9 @@ export default function GuestManager({ eventSummary, slug, weddingEvents, refres
             }),
         [guests, search, statusFilter, eventFilter]
     );
+
+    const allShownSelected = filtered.length > 0 && filtered.every((g) => selected.has(g.id));
+    const someShownSelected = filtered.some((g) => selected.has(g.id));
 
     const totals = useMemo(() => {
         const people = guests.reduce((n, g) => n + g.members.length, 0);
@@ -238,9 +297,21 @@ export default function GuestManager({ eventSummary, slug, weddingEvents, refres
                     title="Guest list"
                     padded={false}
                     actions={
-                        <Button variant="ghost" size="sm" onClick={exportCSV} disabled={guests.length === 0}>
-                            <Download /> Export
-                        </Button>
+                        <div className="flex gap-1">
+                            <Button variant="ghost" size="sm" onClick={exportCSV} disabled={guests.length === 0}>
+                                <Download /> Export
+                            </Button>
+                            {guests.length > 0 && (
+                                <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    className="text-destructive hover:text-destructive"
+                                    onClick={() => setRemoveRequest({ all: true, guests })}
+                                >
+                                    <Trash2 /> Remove all
+                                </Button>
+                            )}
+                        </div>
                     }
                 >
                     {guests.length > 0 && (
@@ -264,6 +335,44 @@ export default function GuestManager({ eventSummary, slug, weddingEvents, refres
                                         </option>
                                     ))}
                                 </Select>
+                            )}
+                        </div>
+                    )}
+
+                    {guests.length > 0 && (selected.size > 0 || imports.length > 0) && (
+                        <div className="flex flex-wrap items-center gap-2 border-b bg-muted/30 px-5 py-3 text-sm sm:px-6" data-testid="selection-bar">
+                            {imports.length > 0 && (
+                                <Select
+                                    aria-label="Select an import"
+                                    value=""
+                                    onChange={(e) => {
+                                        const id = e.target.value;
+                                        if (id) setSelected(new Set(guests.filter((g) => g.importBatch?.id === id).map((g) => g.id)));
+                                    }}
+                                    className="sm:w-64"
+                                >
+                                    <option value="">Select everything from an import…</option>
+                                    {imports.map((b) => (
+                                        <option key={b.id} value={b.id}>
+                                            {b.name} ({b.count})
+                                        </option>
+                                    ))}
+                                </Select>
+                            )}
+                            {selected.size > 0 && (
+                                <>
+                                    <span className="font-medium text-foreground">{selected.size} selected</span>
+                                    <Button
+                                        size="sm"
+                                        variant="destructive"
+                                        onClick={() => setRemoveRequest({ all: false, guests: guests.filter((g) => selected.has(g.id)) })}
+                                    >
+                                        <Trash2 /> Remove selected
+                                    </Button>
+                                    <Button size="sm" variant="ghost" onClick={() => setSelected(new Set())}>
+                                        Clear selection
+                                    </Button>
+                                </>
                             )}
                         </div>
                     )}
@@ -303,6 +412,13 @@ export default function GuestManager({ eventSummary, slug, weddingEvents, refres
                             <ul className="divide-y sm:hidden">
                                 {filtered.map((g) => (
                                     <li key={g.id} className="flex items-start gap-3 px-5 py-4">
+                                        <input
+                                            type="checkbox"
+                                            aria-label={`Select ${g.name}`}
+                                            checked={selected.has(g.id)}
+                                            onChange={() => toggle(g.id)}
+                                            className="mt-1 size-4 shrink-0 accent-[rgb(var(--brand))]"
+                                        />
                                         <button type="button" onClick={() => openEdit(g)} className="min-w-0 flex-1 text-left">
                                             <p className="font-medium text-foreground">{g.name}</p>
                                             {peopleText(g) && <p className="text-xs text-muted-foreground">{peopleText(g)}</p>}
@@ -328,7 +444,25 @@ export default function GuestManager({ eventSummary, slug, weddingEvents, refres
                                 <table className="w-full min-w-[640px] text-sm">
                                     <thead>
                                         <tr className="border-b text-left text-xs uppercase tracking-wider text-muted-foreground">
-                                            <th className="px-6 py-3 font-medium">Invitation</th>
+                                            <th className="w-10 py-3 pl-6">
+                                                <input
+                                                    type="checkbox"
+                                                    aria-label={allShownSelected ? 'Unselect all shown' : 'Select all shown'}
+                                                    checked={allShownSelected}
+                                                    ref={(el) => {
+                                                        if (el) el.indeterminate = someShownSelected && !allShownSelected;
+                                                    }}
+                                                    onChange={() =>
+                                                        setSelected((prev) => {
+                                                            const next = new Set(prev);
+                                                            filtered.forEach((g) => (allShownSelected ? next.delete(g.id) : next.add(g.id)));
+                                                            return next;
+                                                        })
+                                                    }
+                                                    className="size-4 accent-[rgb(var(--brand))]"
+                                                />
+                                            </th>
+                                            <th className="px-3 py-3 font-medium">Invitation</th>
                                             <th className="px-3 py-3 font-medium">Events</th>
                                             <th className="px-3 py-3 font-medium">Reply</th>
                                             <th className="px-3 py-3 text-right font-medium">Party</th>
@@ -337,8 +471,17 @@ export default function GuestManager({ eventSummary, slug, weddingEvents, refres
                                     </thead>
                                     <tbody className="divide-y">
                                         {filtered.map((g) => (
-                                            <tr key={g.id} className="group hover:bg-muted/40">
-                                                <td className="px-6 py-3">
+                                            <tr key={g.id} className={cn('group hover:bg-muted/40', selected.has(g.id) && 'bg-muted/40')}>
+                                                <td className="py-3 pl-6">
+                                                    <input
+                                                        type="checkbox"
+                                                        aria-label={`Select ${g.name}`}
+                                                        checked={selected.has(g.id)}
+                                                        onChange={() => toggle(g.id)}
+                                                        className="size-4 accent-[rgb(var(--brand))]"
+                                                    />
+                                                </td>
+                                                <td className="px-3 py-3">
                                                     <button type="button" onClick={() => openEdit(g)} className="text-left">
                                                         <p className="font-medium text-foreground">{g.name}</p>
                                                         {peopleText(g) && <p className="text-xs text-muted-foreground">{peopleText(g)}</p>}
@@ -386,6 +529,8 @@ export default function GuestManager({ eventSummary, slug, weddingEvents, refres
                     if (!addAnother) setDialogOpen(false);
                 }}
             />
+
+            <RemoveGuestsDialog request={removeRequest} onCancel={() => setRemoveRequest(null)} onConfirm={removeMany} />
 
             <GuestImport open={importOpen} onOpenChange={setImportOpen} weddingEvents={weddingEvents} onImported={refreshAll} />
         </div>

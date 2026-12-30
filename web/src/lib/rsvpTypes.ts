@@ -75,6 +75,8 @@ export interface GuestRecord {
     replies: Record<string, Record<string, Reply>>;
     meals: Record<string, Record<string, string>>;
     respondedAt: string | null;
+    /** The spreadsheet import that added it (its file name), if any. */
+    importBatch?: { id: string; name: string } | null;
 }
 
 export interface EventSummaryItem {

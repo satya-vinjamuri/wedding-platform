@@ -29,7 +29,8 @@ function guestsCol(w) {
 }
 const refOf = (w) => ({ id: w.id, collection: () => guestsCol(w) });
 function addTo(w) { let n = 0; return (data) => { const id = 'new' + (++n); w.guests[id] = data; return id; }; }
-const fakeDb = { batch: () => { const ops = []; return { set: (r, d) => ops.push([r, d]), commit: async () => ops.forEach(([r, d]) => { r.w.guests[r.id] = d; }) }; }, collection: () => ({
+const fakeDb = { batch: () => { const ops = []; return { set: (r, d) => ops.push([r, d]), delete: (r) => ops.push([r, null]),
+  commit: async () => ops.forEach(([r, d]) => { if (d === null) delete r.w.guests[r.id]; else r.w.guests[r.id] = d; }) }; }, collection: () => ({
   where: (_f, _op, slug) => ({ limit: () => ({ get: async () => {
     const w = Object.values(weddings).find((x) => x.data.websiteSlug === slug);
     return w ? { empty: false, docs: [{ data: () => w.data, ref: refOf(w) }] } : { empty: true, docs: [] };
@@ -148,5 +149,25 @@ const server = app.listen(0, async () => {
   check('wedding id with a slash rejected', s === 404, s);
   [s, d] = await asMember('owner-uid', 'owner-uid');
   check('owner naming their own wedding works', s === 200 && d.guests.length === 5, [s, d && d.guests && d.guests.length]);
+
+  // Undoing a mistake: imports are tagged, and invitations can be removed
+  // a few at a time or all at once, only from the couple's own list.
+  const json = (b) => ({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) });
+  [s, d] = await asMember('owner-uid', 'owner-uid', '/mine/guests', json({ importName: 'wrong-sheet.xlsx', guests: [{ name: 'Wrong One' }, { name: 'Wrong Two' }] }));
+  const batchId = d.guests && d.guests[0].importBatch && d.guests[0].importBatch.id;
+  check('import is tagged with its file', s === 201 && batchId && d.guests.every((g) => g.importBatch.id === batchId && g.importBatch.name === 'wrong-sheet.xlsx'), [s, d]);
+  [s, d] = await asMember('owner-uid', 'owner-uid');
+  check('list shows the import tag, and none on hand-added ones', d.guests.filter((g) => g.importBatch && g.importBatch.id === batchId).length === 2 && d.guests.find((g) => g.name === 'Sam Lee').importBatch === null, d.guests);
+  const wrongIds = d.guests.filter((g) => g.importBatch && g.importBatch.id === batchId).map((g) => g.id);
+  [s] = await asMember('bestie', 'owner-uid', '/mine/guests/remove', json({ ids: wrongIds }));
+  check('wedding party can\'t remove guests', s === 403 && wrongIds.every((id) => weddings.live.guests[id]), s);
+  [s, d] = await asMember('owner-uid', 'owner-uid', '/mine/guests/remove', json({}));
+  check('nothing chosen -> 400', s === 400, [s, d]);
+  [s, d] = await asMember('owner-uid', 'owner-uid', '/mine/guests/remove', json({ ids: [...wrongIds, 'a/b'] }));
+  check('selected invitations removed, the rest kept', s === 200 && d.removed === 2 && wrongIds.every((id) => !weddings.live.guests[id]) && weddings.live.guests.g1, [s, d]);
+  const before = Object.keys(weddings.legacy.guests).length;
+  [s, d] = await asMember('partner', 'owner-uid', '/mine/guests/remove', json({ all: true }));
+  check('remove all empties this wedding\'s list', s === 200 && d.removed === 5 && Object.keys(weddings.live.guests).length === 0, [s, d, Object.keys(weddings.live.guests)]);
+  check('other weddings untouched', Object.keys(weddings.legacy.guests).length === before && Object.keys(weddings.draft.guests).length === 4);
   server.close(); console.log(failed ? `${failed} failed` : 'all passed'); process.exit(failed ? 1 : 0);
 });
