@@ -11,7 +11,7 @@ import { Button } from '@/components/ui/button';
 import { authedFetch } from '@/lib/authedFetch';
 import { Card, EmptyState, IconButton, PageHeader, Select, TextInput } from '@/components/dashboard/ui';
 import { downloadCSV } from '@/lib/guestImport';
-import type { EventSummaryItem, GuestRecord, RsvpSettings } from '@/lib/rsvpTypes';
+import { rsvpClosed, type EventSummaryItem, type GuestRecord, type RsvpSettings } from '@/lib/rsvpTypes';
 import { cn } from '@/lib/utils';
 import GuestDialog from './GuestDialog';
 import GuestImport from './GuestImport';
@@ -513,7 +513,7 @@ export default function GuestManager({ eventSummary, slug, weddingEvents, refres
                     )}
                 </Card>
 
-                <RsvpReminders guests={guests} siteUrl={siteUrl} deadline={deadline} coupleNames={coupleNames} />
+                <RsvpReminders guests={guests} siteUrl={siteUrl} deadline={deadline} coupleNames={coupleNames} closed={rsvpClosed(deadline, settings)} />
             </div>
 
             <GuestDialog

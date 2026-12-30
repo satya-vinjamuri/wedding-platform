@@ -9,7 +9,7 @@ import { Lock, Plus, UtensilsCrossed, Users, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, Field, TextInput, Toggle, ToggleRow } from '@/components/dashboard/ui';
 import { rsvpReminders } from '@/components/mobile/Notifications';
-import { defaultRsvpSettings, type RsvpSettings } from '@/lib/rsvpTypes';
+import { defaultRsvpSettings, formatRsvpDate, rsvpClosed, rsvpClosesAt, type RsvpSettings } from '@/lib/rsvpTypes';
 import type { FormState } from '@/types/FormState';
 
 interface Props {
@@ -45,6 +45,9 @@ export default function RsvpSettingsCard({ form, handleChange, events }: Props) 
     };
 
     const askingMeals = events.some((e) => settings.events[e.id]?.meals);
+    const deadline = form.rsvpDeadline || '';
+    const closed = rsvpClosed(deadline, settings);
+    const locks = !!rsvpClosesAt(deadline) && settings.lockAtDeadline !== false;
 
     return (
         <Card title="RSVP settings" description="How guests reply on your website. Press Save to apply changes.">
@@ -59,6 +62,14 @@ export default function RsvpSettingsCard({ form, handleChange, events }: Props) 
                             onChange={(e) => setDeadline(e.target.value)}
                         />
                     </Field>
+                    {closed ? (
+                        <p role="status" className="mt-3 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+                            RSVPs closed on {formatRsvpDate(deadline)}. Guests can see their reply but not change it, and you can still edit any reply. To
+                            reopen, move the date or turn off &ldquo;Close RSVPs after the deadline&rdquo;, then press Save.
+                        </p>
+                    ) : locks ? (
+                        <p className="mt-2 text-sm text-muted-foreground">Replies close at the end of {formatRsvpDate(deadline)}.</p>
+                    ) : null}
                 </div>
 
                 <ToggleRow

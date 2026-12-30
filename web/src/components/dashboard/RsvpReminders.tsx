@@ -16,6 +16,8 @@ interface Props {
     siteUrl: string | null; // the published site, or null
     deadline?: string;
     coupleNames: string;
+    /** Replies are closed (the deadline passed with the lock on). */
+    closed?: boolean;
 }
 
 // Mail apps cope with a few dozen BCC addresses in one link.
@@ -36,7 +38,7 @@ function formatDeadline(deadline?: string) {
     return isNaN(d.getTime()) ? deadline : d.toLocaleDateString(undefined, { month: 'long', day: 'numeric' });
 }
 
-export default function RsvpReminders({ guests, siteUrl, deadline, coupleNames }: Props) {
+export default function RsvpReminders({ guests, siteUrl, deadline, coupleNames, closed }: Props) {
     const waiting = useMemo(() => guests.filter((g) => g.rsvpStatus === 'pending'), [guests]);
     const emails = useMemo(() => [...new Set(waiting.map((g) => g.email).filter(Boolean))], [waiting]);
     const noEmail = waiting.filter((g) => !g.email);
@@ -72,7 +74,13 @@ export default function RsvpReminders({ guests, siteUrl, deadline, coupleNames }
 
     return (
         <Card title="Remind guests" description={waiting.length ? `${waiting.length} invitation${waiting.length === 1 ? ' hasn’t' : 's haven’t'} replied yet.` : 'Everyone has replied.'}>
-            {waiting.length > 0 && (
+            {waiting.length > 0 && closed && (
+                <p className="text-sm text-muted-foreground">
+                    RSVPs are closed, so a reminder would send guests to a reply they can&rsquo;t change. Reopen RSVPs in RSVP settings to send one, or
+                    take their replies by phone and enter them here.
+                </p>
+            )}
+            {waiting.length > 0 && !closed && (
                 <div className="space-y-3 text-sm">
                     {emails.length > 0 ? (
                         <>
