@@ -10,6 +10,16 @@ export interface Notification {
 
 
 
+// A place picked from Google Places. `location` text stays alongside it, so
+// everything that shows the text (site, app, RSVPs, calendar) keeps working.
+export interface PlaceDetails {
+    placeId: string;
+    name: string;
+    address: string;
+    lat: number;
+    lng: number;
+}
+
 export interface EventDetails {
     id: string;
     name: string;
@@ -17,6 +27,8 @@ export interface EventDetails {
     startTime: string;
     endTime: string;
     location: string;
+    /** Set when the location was picked from Google Places; null once the text is edited by hand. */
+    place?: PlaceDetails | null;
     dressCode: string;
 }
 
@@ -42,6 +54,8 @@ export interface FormState {
     groomName: string;
     weddingDate: string;
     weddingLocation: string;
+    /** Set when "Where" was picked from Google Places. */
+    weddingLocationPlace?: PlaceDetails | null;
     appName: string;
 
     // RSVP & Gallery
@@ -206,6 +220,8 @@ export type RegistryItem = {
     /** How many the couple would like (items only). */
     quantity: number;
     note: string;
+    /** What a fund is for: honeymoon, home… (see FUND_PURPOSES). */
+    fundFor?: string;
     /** Set for gifts found through Amazon search. */
     asin?: string;
     /** When the price was read from Amazon. Amazon's rules allow showing it for 24 hours. */

@@ -15,6 +15,11 @@ class WeddingEvent {
   final String location;
   final String dressCode;
 
+  /// The exact place, when the location was picked from Google Places on the
+  /// website: placeId, name, address, lat, lng. Kept as-is so saving an event
+  /// in the app doesn't erase it.
+  final Map<String, dynamic>? place;
+
   const WeddingEvent({
     required this.id,
     required this.name,
@@ -23,6 +28,7 @@ class WeddingEvent {
     required this.endTime,
     required this.location,
     required this.dressCode,
+    this.place,
   });
 
   factory WeddingEvent.empty() => WeddingEvent(
@@ -44,6 +50,7 @@ class WeddingEvent {
       endTime: map['endTime'] as String? ?? '',
       location: map['location'] as String? ?? '',
       dressCode: map['dressCode'] as String? ?? '',
+      place: map['place'] is Map ? Map<String, dynamic>.from(map['place'] as Map) : null,
     );
   }
 
@@ -55,6 +62,7 @@ class WeddingEvent {
         'endTime': endTime,
         'location': location,
         'dressCode': dressCode,
+        if (place != null) 'place': place,
       };
 
   /// Display-friendly time range, e.g. "4:00 PM – 6:00 PM" or just one side
@@ -81,6 +89,8 @@ class WeddingEvent {
       endTime: endTime ?? this.endTime,
       location: location ?? this.location,
       dressCode: dressCode ?? this.dressCode,
+      // A different location text no longer matches the saved place.
+      place: location == null || location == this.location ? place : null,
     );
   }
 }

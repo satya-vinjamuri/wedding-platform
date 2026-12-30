@@ -14,6 +14,7 @@ import type { SiteTheme } from "@/lib/theme";
 import type { EventDetails } from "@/types/FormState";
 import { sitePages, sitePath, type SitePageId } from "@/lib/sitePages";
 import { faqQuestion } from "@/lib/faq";
+import { mapsUrl } from "@/lib/googlePlaces";
 import WeddingParty from "./WeddingParty";
 import RSVP from "./RSVP";
 import GiftRegistry from "./GiftRegistry";
@@ -31,7 +32,6 @@ const timeLabel = (t: string) => {
     return format(d, m ? "h:mm a" : "h a");
 };
 
-const mapsUrl = (place: string) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(place)}`;
 
 const ensureUrl = (url: string) => (/^https?:\/\//i.test(url) ? url : `https://${url}`);
 const hostOf = (url: string) => {
@@ -78,6 +78,7 @@ function downloadIcs(event: EventDetails) {
         event.startTime ? `DTSTART:${day}${t(event.startTime)}` : `DTSTART;VALUE=DATE:${day}`,
         event.endTime && event.startTime ? `DTEND:${day}${t(event.endTime)}` : "",
         event.location ? `LOCATION:${event.location.replace(/[,;]/g, (c) => `\\${c}`)}` : "",
+        event.place ? `GEO:${event.place.lat};${event.place.lng}` : "",
         event.dressCode ? `DESCRIPTION:Dress code: ${event.dressCode}` : "",
         "END:VEVENT",
         "END:VCALENDAR",
@@ -269,7 +270,7 @@ export default function WeddingSite({ wedding: w, theme, page = "home" }: { wedd
                                                         <div className="mt-2 space-y-1 text-sm opacity-85">
                                                             {e.location && (
                                                                 <a
-                                                                    href={mapsUrl(e.location)}
+                                                                    href={mapsUrl(e.location, e.place)}
                                                                     target="_blank"
                                                                     rel="noopener noreferrer"
                                                                     className="flex items-start gap-2 underline-offset-4 hover:underline"

@@ -5,6 +5,7 @@ import { Check, Link2, Loader2, Sparkles } from "lucide-react";
 import { FormState } from "@/types/FormState";
 import { requiredScreens, screenToggles } from "@/types/ScreenTypes";
 import { Card, Field, PageHeader, StepNav, TextInput, Toggle } from "@/components/dashboard/ui";
+import { PlaceInput } from "@/components/dashboard/PlaceInput";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/context/AuthContext";
@@ -90,11 +91,14 @@ export default function GettingStarted({ form, setForm, goNext, creators }: Prop
                             />
                         </Field>
                         <Field label="Where" htmlFor="wedding-location" hint="City or venue. Add each event's exact place on Schedule.">
-                            <TextInput
+                            <PlaceInput
                                 id="wedding-location"
                                 value={form.weddingLocation}
+                                place={form.weddingLocationPlace}
                                 placeholder="e.g. Napa, California"
-                                onChange={(e) => set("weddingLocation", e.target.value)}
+                                onChange={(weddingLocation, weddingLocationPlace) =>
+                                    setForm((prev) => ({ ...prev, weddingLocation, weddingLocationPlace }))
+                                }
                             />
                         </Field>
                     </div>

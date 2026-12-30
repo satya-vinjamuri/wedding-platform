@@ -3,6 +3,7 @@
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:flutter_template/models/registry_item.dart';
+import 'package:flutter_template/models/wedding_event.dart';
 import 'package:flutter_template/models/wedding_config.dart';
 import 'package:flutter_template/services/wedding_config_writer.dart';
 
@@ -64,6 +65,28 @@ void main() {
       expect(config.toMap()['brideSideFamily'], [
         {'name': 'Lakshmi', 'description': 'Mother', 'imageUrl': '', 'side': 'bride'},
       ]);
+    });
+  });
+
+  group('event place (Google Places, set on the website)', () {
+    final map = {
+      'id': 'e1', 'name': 'Ceremony', 'date': '2027-05-01', 'startTime': '16:00', 'endTime': '17:00',
+      'location': 'Meadowood, 900 Meadowood Ln, St Helena, CA', 'dressCode': '',
+      'place': {'placeId': 'abc', 'name': 'Meadowood', 'address': '900 Meadowood Ln, St Helena, CA', 'lat': 38.52, 'lng': -122.46},
+    };
+
+    test('is kept when the app saves the event', () {
+      expect(WeddingEvent.fromMap(map).toMap(), map);
+      expect(WeddingEvent.fromMap(map).copyWith(name: 'Vows').toMap()['place'], map['place']);
+    });
+
+    test('is dropped when the location is changed in the app', () {
+      expect(WeddingEvent.fromMap(map).copyWith(location: 'Somewhere else').toMap().containsKey('place'), isFalse);
+    });
+
+    test('events without one are written as before', () {
+      final plain = Map<String, dynamic>.from(map)..remove('place');
+      expect(WeddingEvent.fromMap(plain).toMap(), plain);
     });
   });
 }
