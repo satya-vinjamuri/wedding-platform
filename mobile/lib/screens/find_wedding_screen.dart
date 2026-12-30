@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../providers/account_provider.dart';
 import '../providers/wedding_config_provider.dart';
+import '../services/code_service.dart';
 
 /// The guest way in: no account needed. Find a wedding the same two ways as
 /// weddesigner.io/search: by its wedding code, or by the couple's names and
@@ -52,11 +53,42 @@ class _FindWeddingScreenState extends State<FindWeddingScreen> {
     return slugFromNames(_bride.text, _groom.text, _year!, _month!);
   }
 
+  // Looking up a typed wedding code with the backend, before loading it.
+  bool _resolving = false;
+  // The code typed was an invitation code, not a wedding code.
+  bool _isInvite = false;
+
+  /// The wedding code to load. The backend reads what was typed with the same
+  /// rules as the website (backend/lib/codes.js), so any code the website
+  /// accepts works here. If the backend can't be reached, the code as typed.
+  Future<String?> _codeToLoad(String target) async {
+    setState(() {
+      _resolving = true;
+      _isInvite = false;
+    });
+    try {
+      final match = await CodeService().resolve(_code.text);
+      if (match != null && match.isInvite) {
+        if (mounted) setState(() => _isInvite = true);
+        return null;
+      }
+      return match != null && match.isWedding ? match.code : target;
+    } on CodeLookupException {
+      return target;
+    } finally {
+      if (mounted) setState(() => _resolving = false);
+    }
+  }
+
   Future<void> _submit(WeddingConfigProvider provider) async {
-    final target = _target;
-    if (provider.isLoading || target == null) return;
+    var target = _target;
+    if (provider.isLoading || _resolving || target == null) return;
     FocusScope.of(context).unfocus();
     final navigator = Navigator.of(context);
+    if (!_byNames) {
+      target = await _codeToLoad(target);
+      if (target == null || !mounted) return;
+    }
     await provider.loadWedding(target);
     // Found: close this screen so the wedding is the only thing showing,
     // not a page on top of it.
@@ -90,7 +122,7 @@ class _FindWeddingScreenState extends State<FindWeddingScreen> {
                 const SizedBox(height: 8),
                 Text(
                   signedIn
-                      ? "Look at a wedding by its code or the couple's names. To join it, use an invitation code instead."
+                      ? "Look at a wedding by its code or the couple's names. To join it, use Join a wedding."
                       : 'No account needed. Use the code from your invitation, or search by the couple\'s names.',
                   style: TextStyle(fontSize: 14, color: Brand.mutedInk),
                   textAlign: TextAlign.center,
@@ -157,7 +189,13 @@ class _FindWeddingScreenState extends State<FindWeddingScreen> {
                   ]),
                 ],
                 const SizedBox(height: 16),
-                if (provider.notFound)
+                if (_isInvite && !_byNames)
+                  const Text(
+                    "That's an invitation code. Sign in, then choose Join a wedding and enter it there.",
+                    style: TextStyle(color: Brand.danger),
+                    textAlign: TextAlign.center,
+                  )
+                else if (provider.notFound)
                   Text(
                     _byNames
                         ? 'No wedding found for those names and date. Try the wedding code from your invitation.'
@@ -171,11 +209,11 @@ class _FindWeddingScreenState extends State<FindWeddingScreen> {
                 SizedBox(
                   width: double.infinity,
                   child: ElevatedButton(
-                    onPressed: provider.isLoading || _target == null ? null : () => _submit(provider),
+                    onPressed: provider.isLoading || _resolving || _target == null ? null : () => _submit(provider),
                     style: ElevatedButton.styleFrom(
                       padding: const EdgeInsets.symmetric(vertical: 14),
                     ),
-                    child: provider.isLoading
+                    child: provider.isLoading || _resolving
                         ? const SizedBox(
                             height: 20,
                             width: 20,

@@ -77,7 +77,16 @@ wedding** and enters the code. Codes work once, last 30 days and can be
 cancelled. Nothing is sent by SMS or email yet (see open questions).
 
 Guests can still open a wedding by its code **without an account**, exactly
-as before. That path is unchanged.
+as before. Someone signed in can also enter the couple's **wedding code**
+(the one chosen on the website, any length) under **Join a wedding**: that
+adds them to the wedding as a guest, or keeps the role they already have.
+
+Both kinds of code follow one set of rules, in `backend/lib/codes.js`: wedding
+codes are lower-case letters, digits and dashes with no length limit (typed in
+any case, spaces read as dashes); invitation codes are 8 characters with no
+0/O or 1/I/L. The website and the app don't check codes themselves. They ask
+the backend: `GET /api/codes/:code` (what a code opens), `POST
+/api/codes/check` (is a wedding code free) and `POST /api/members/join`.
 
 ## Where things are
 

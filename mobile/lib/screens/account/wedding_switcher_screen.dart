@@ -184,7 +184,9 @@ class RoleChip extends StatelessWidget {
   }
 }
 
-/// Enter an invitation code from a couple.
+/// Enter a code from a couple: an invitation code (joins with the role it was
+/// made for) or their wedding code from the website (joins as a guest). The
+/// backend reads both (backend/lib/codes.js); nothing is checked here.
 class JoinWeddingDialog extends StatefulWidget {
   const JoinWeddingDialog({super.key});
 
@@ -225,16 +227,16 @@ class _JoinWeddingDialogState extends State<JoinWeddingDialog> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('Enter the invitation code the couple sent you.'),
+          const Text('Enter the invitation code or wedding code the couple sent you.'),
           const SizedBox(height: 12),
           TextField(
             controller: _code,
             autofocus: true,
             enabled: !_joining,
-            textCapitalization: TextCapitalization.characters,
+            autocorrect: false,
             decoration: const InputDecoration(
-              labelText: 'Invitation code',
-              hintText: 'ABCD-EFGH',
+              labelText: 'Invitation or wedding code',
+              hintText: 'ABCD-EFGH or priya-and-arjun',
               border: OutlineInputBorder(),
             ),
             onSubmitted: (_) => _join(),

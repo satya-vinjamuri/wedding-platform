@@ -1,4 +1,3 @@
-const crypto = require('crypto');
 const express = require('express');
 const admin = require('firebase-admin');
 const db = require('../firebase/firebase'); // also initializes firebase-admin
@@ -10,6 +9,13 @@ const {
   PARTY_CHAT_ID,
   vendorChatId,
 } = require('../lib/roles');
+const {
+  newInviteCode,
+  normalizeInviteCode,
+  looksLikeInviteCode,
+  findWeddingByCode,
+  isPublished,
+} = require('../lib/codes');
 
 // People in a wedding: who belongs to it, in what role, and invitations to
 // join it. See docs/ROLES_AND_CHATS.md.
@@ -36,8 +42,7 @@ const {
 
 const router = express.Router();
 
-const INVITE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // no 0/O, 1/I/L
-const INVITE_LENGTH = 8;
+// Invitation and wedding code rules: lib/codes.js.
 const INVITE_DAYS = 30;
 const MAX_NAME = 80;
 
@@ -54,18 +59,8 @@ class HttpError extends Error {
   }
 }
 
-function newInviteCode() {
-  let code = '';
-  for (let i = 0; i < INVITE_LENGTH; i += 1) {
-    code += INVITE_ALPHABET[crypto.randomInt(INVITE_ALPHABET.length)];
-  }
-  return code;
-}
-
 // Codes are shown in groups ("ABCD-EFGH") and typed any old way.
-function normalizeCode(code) {
-  return (code || '').toString().toUpperCase().replace(/[^A-Z0-9]/g, '');
-}
+const normalizeCode = normalizeInviteCode;
 
 function cleanText(value, max = MAX_NAME) {
   return (value || '').toString().trim().slice(0, max);
@@ -263,15 +258,73 @@ router.get('/me', requireUser, handle(async (req, res) => {
   res.json({ weddings: list, hasOwnWedding: own.exists });
 }));
 
-// Joins a wedding with an invitation code.
+// What the app and the dashboard get back after joining.
+function joinedView(result) {
+  const wedding = result.wedding || {};
+  return {
+    weddingId: result.weddingId,
+    role: result.role,
+    isOwner: false,
+    coupleName: coupleNameOf(wedding),
+    appName: wedding.appName || '',
+    websiteSlug: wedding.websiteSlug || '',
+    weddingDate: wedding.weddingDate || '',
+  };
+}
+
+// Joins a published wedding as a guest with the couple's wedding code (the
+// code from the website: lib/codes.js). Someone already in the wedding keeps
+// their role. Only public things come with the guest role, the same as
+// opening the wedding by its code without an account.
+async function joinByWeddingCode(uid, token, typed) {
+  const found = await findWeddingByCode(db, typed);
+  if (!found || !isPublished(found.data)) {
+    throw new HttpError(404, 'That code was not found. Check it with the couple.');
+  }
+  const weddingId = found.id;
+  if (weddingId === uid) throw new HttpError(409, 'This is your own wedding.');
+  const displayName = await displayNameFor(uid, token, '');
+
+  // Guests have no chats (lib/roles.js), so there are none to create.
+  return db.runTransaction(async (tx) => {
+    const weddingRef = weddings().doc(weddingId);
+    const memberRef = membersOf(weddingId).doc(uid);
+    const [wedding, existing] = await Promise.all([tx.get(weddingRef), tx.get(memberRef)]);
+    if (!wedding.exists) throw new HttpError(404, 'That wedding no longer exists.');
+    if (existing.exists) return { weddingId, role: existing.data().role, wedding: wedding.data() };
+
+    const now = admin.firestore.FieldValue.serverTimestamp();
+    const member = {
+      uid,
+      role: 'guest',
+      displayName,
+      email: (token.email || '').toLowerCase(),
+      vendorCategory: '',
+      invitedAs: '',
+      weddingCode: wedding.data().websiteSlug || '',
+      joinedAt: now,
+    };
+    tx.set(memberRef, member);
+    tx.set(myWeddings(uid).doc(weddingId), { weddingId, role: 'guest', joinedAt: now });
+    return { weddingId, role: 'guest', wedding: wedding.data() };
+  });
+}
+
+// Joins a wedding with an invitation code (the role on the invitation) or
+// with the couple's wedding code (as a guest). Rules for both: lib/codes.js.
 router.post('/join', requireUser, handle(async (req, res) => {
   const { uid } = req.user;
-  const code = normalizeCode(req.body && req.body.code);
-  if (code.length !== INVITE_LENGTH) throw new HttpError(400, 'Invitation codes are 8 letters and numbers.');
+  const typed = req.body && req.body.code;
+  if (!String(typed || '').trim()) throw new HttpError(400, 'Enter the code the couple sent you.');
+  const code = normalizeCode(typed);
 
   // Outside the transaction: reads only the joiner's own profile.
-  const inviteSnap = await invites().doc(code).get();
-  const fallbackName = inviteSnap.exists ? inviteSnap.data().name : '';
+  const inviteSnap = looksLikeInviteCode(typed) ? await invites().doc(code).get() : null;
+  if (!inviteSnap || !inviteSnap.exists) {
+    const joined = await joinByWeddingCode(uid, req.user, typed);
+    return res.json({ wedding: joinedView(joined) });
+  }
+  const fallbackName = inviteSnap.data().name;
   const displayName = await displayNameFor(uid, req.user, fallbackName);
 
   const result = await db.runTransaction(async (tx) => {
@@ -320,17 +373,7 @@ router.post('/join', requireUser, handle(async (req, res) => {
     await batch.commit();
   }
 
-  res.json({
-    wedding: {
-      weddingId: result.weddingId,
-      role: result.role,
-      isOwner: false,
-      coupleName: coupleNameOf(result.wedding || {}),
-      appName: (result.wedding || {}).appName || '',
-      websiteSlug: (result.wedding || {}).websiteSlug || '',
-      weddingDate: (result.wedding || {}).weddingDate || '',
-    },
-  });
+  return res.json({ wedding: joinedView(result) });
 }));
 
 // Before the app deletes an account: takes the person out of every wedding

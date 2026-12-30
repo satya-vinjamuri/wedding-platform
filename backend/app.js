@@ -84,6 +84,9 @@ app.use('/api/gallery', galleryRoute); // Server-side proxy for the Drive galler
 app.use('/api/rsvp', rsvpRoute);
 // Roles per wedding and invitations; chats use these. See routes/members.js.
 app.use('/api/members', require('./routes/members'));
+// Wedding codes and invitation codes: what a typed code opens, and whether a
+// wedding code is free. The rules live in lib/codes.js. See routes/codes.js.
+app.use('/api/codes', require('./routes/codes'));
 // Gift registry: guests marking gifts bought, link previews. See routes/registry.js.
 app.use('/api/registry', require('./routes/registry'));
 
