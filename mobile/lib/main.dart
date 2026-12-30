@@ -13,6 +13,7 @@ import 'common/layout/wedding_shell.dart';
 import 'models/wedding_config.dart';
 import 'providers/account_provider.dart';
 import 'providers/wedding_config_provider.dart';
+import 'services/members_service.dart' show wakeBackend;
 import 'theme/brand.dart';
 import 'theme/wedding_theme.dart';
 import 'screens/home_screen.dart';
@@ -26,6 +27,7 @@ import 'screens/account/wedding_switcher_screen.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  wakeBackend();
 
   // Initialize Firebase.
   // Requires google-services.json (Android) and GoogleService-Info.plist (iOS)

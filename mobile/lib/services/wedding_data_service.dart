@@ -142,6 +142,17 @@ class WeddingDataService {
     }
   }
 
+  /// The copy of the owner's wedding Firestore keeps on this phone from the
+  /// last visit, without waiting for the network. Null when there is none.
+  Future<WeddingConfig?> cachedByOwnerUid(String uid) async {
+    try {
+      final doc = await _firestore.collection(_collection).doc(uid).get(const GetOptions(source: Source.cache));
+      return doc.exists ? WeddingConfig.fromFirestore(doc) : null;
+    } catch (_) {
+      return null; // not cached yet
+    }
+  }
+
   /// Streams real-time updates for the owner's wedding doc by uid — so
   /// edits made on the web designer show up live in the app and vice
   /// versa while the couple has both open.

@@ -166,8 +166,24 @@ class WeddingConfigProvider extends ChangeNotifier {
     _weddingId = weddingId;
     notifyListeners();
 
+    // The copy saved on this phone from last time shows at once; the
+    // up-to-date one replaces it when it arrives.
+    var showingSaved = false;
+    try {
+      final saved = await _service.cachedByOwnerUid(weddingId);
+      if (saved != null && _weddingId == weddingId) {
+        _config = saved;
+        _state = WeddingLoadState.loaded;
+        showingSaved = true;
+        notifyListeners();
+      }
+    } catch (_) {
+      // No saved copy: wait for the network.
+    }
+
     try {
       final result = await _service.fetchByOwnerUid(weddingId);
+      if (_weddingId != weddingId) return; // switched to another wedding meanwhile
       if (result == null && !isOwner) {
         _state = WeddingLoadState.notFound;
         _config = null;
@@ -176,11 +192,18 @@ class WeddingConfigProvider extends ChangeNotifier {
         _state = WeddingLoadState.loaded;
       }
     } on WeddingDataException catch (e) {
-      _state = WeddingLoadState.error;
-      _errorMessage = e.message;
+      if (_weddingId != weddingId) return;
+      // Offline with a saved copy: keep showing it.
+      if (!showingSaved) {
+        _state = WeddingLoadState.error;
+        _errorMessage = e.message;
+      }
     } catch (e) {
-      _state = WeddingLoadState.error;
-      _errorMessage = 'Something went wrong. Please try again.';
+      if (_weddingId != weddingId) return;
+      if (!showingSaved) {
+        _state = WeddingLoadState.error;
+        _errorMessage = 'Something went wrong. Please try again.';
+      }
     }
     notifyListeners();
   }
