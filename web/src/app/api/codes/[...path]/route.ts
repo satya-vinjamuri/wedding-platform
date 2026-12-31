@@ -1,7 +1,7 @@
 // /app/api/codes/[...path]/route.ts
 //
-// Passes wedding-code and invitation-code lookups to the backend's
-// /api/codes (backend/routes/codes.js). The rules for both kinds of code live
+// Passes wedding-code and invitation-code lookups, and name search, to the
+// backend's /api/codes (backend/routes/codes.js). The rules for both kinds of code live
 // only in backend/lib/codes.js, which the mobile app uses too, so the site and
 // the app accept the same codes. Public: nothing here needs a sign-in.
 
@@ -13,12 +13,13 @@ type Ctx = { params: Promise<{ path: string[] }> };
 async function forward(req: NextRequest, ctx: Ctx, method: 'GET' | 'POST') {
     const { path } = await ctx.params;
     const parts = path || [];
-    // GET /rules, GET /<code>, POST /check: one segment each.
+    // GET /rules, GET /search?..., GET /<code>, POST /check: one segment each.
     if (parts.length !== 1 || (method === 'POST' && parts[0] !== 'check')) {
         return NextResponse.json({ error: 'Not found' }, { status: 404 });
     }
     try {
-        const res = await fetch(`${BACKEND_BASE_URL}/api/codes/${encodeURIComponent(parts[0])}`, {
+        const query = method === 'GET' ? req.nextUrl.search : '';
+        const res = await fetch(`${BACKEND_BASE_URL}/api/codes/${encodeURIComponent(parts[0])}${query}`, {
             method,
             headers: method === 'POST' ? { 'Content-Type': 'application/json' } : {},
             body: method === 'POST' ? JSON.stringify(await req.json().catch(() => ({}))) : undefined,

@@ -57,9 +57,9 @@ before(async () => {
   for (const [uid, name] of [['cAva', 'Ava'], ['cMia', 'Mia'], ['cOld', 'Old'], ['cDraft', 'Draft'], ['gRavi', 'Ravi'], ['gJo', 'Jo']]) {
     await signUp(uid, name);
   }
-  await db.doc('weddingApps/cAva').set({ brideName: 'Ava', groomName: 'Noah', websiteSlug: LONG, isPublished: true });
+  await db.doc('weddingApps/cAva').set({ brideName: 'Ava Lindqvist', groomName: 'Noah Okafor', websiteSlug: LONG, isPublished: true, weddingDate: '2099-06-12', weddingLocation: 'Lake Tahoe' });
   await db.doc('weddingApps/cMia').set({ brideName: 'Mia', groomName: 'Leo', websiteSlug: VERY_LONG, isPublished: true });
-  await db.doc('weddingApps/cOld').set({ brideName: "Zoë O'Brien", groomName: 'Raj', websiteSlug: "zoë-o'brien-raj-2027-06" });
+  await db.doc('weddingApps/cOld').set({ brideName: "Zoë O'Brien", groomName: 'Raj', websiteSlug: "zoë-o'brien-raj-2027-06", formCompleted: true });
   await db.doc('weddingApps/cDraft').set({ brideName: 'Dee', groomName: 'Max', websiteSlug: 'dee-and-max', isPublished: false });
 });
 
@@ -68,7 +68,7 @@ after(() => server && server.close());
 test('a long wedding code from the website opens the wedding', async () => {
   const r = await resolve(LONG);
   assert.equal(r.status, 200);
-  assert.deepEqual(r.body, { kind: 'wedding', code: LONG, coupleName: 'Ava & Noah' });
+  assert.deepEqual(r.body, { kind: 'wedding', code: LONG, coupleName: 'Ava Lindqvist & Noah Okafor' });
   // Typed loosely, as a guest might.
   assert.equal((await resolve(`  ${LONG.toUpperCase()} `)).body.code, LONG);
   assert.equal((await resolve(VERY_LONG)).body.code, VERY_LONG);
@@ -144,4 +144,31 @@ test('checking a wedding code before saving', async () => {
   // An older wedding can keep (and save) its name-based code.
   assert.equal((await call(null, 'POST', '/api/codes/check', { code: "zoë-o'brien-raj-2027-06", weddingId: 'cOld' })).body.available, true);
   assert.equal((await call(null, 'POST', '/api/codes/check', { code: "zoë-o'brien-raj-2027-06", weddingId: 'cAva' })).body.available, false);
+});
+
+const search = (q) => call(null, 'GET', `/api/codes/search?${new URLSearchParams(q)}`);
+
+test('name search: partial names, any case, the wedding month', async () => {
+  await db.doc('weddingApps/sAvaDraft').set({ brideName: 'Ava Draft', groomName: 'Noah', websiteSlug: 'ava-draft', isPublished: false, weddingDate: '2099-06-20' });
+  await db.doc('weddingApps/sAvaJuly').set({ brideName: 'Ava Other', groomName: 'Leo', websiteSlug: 'ava-july', isPublished: true, weddingDate: '2099-07-01' });
+
+  let r = await search({ bride: 'ava', groom: 'OKA', year: '2099', month: '6' });
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.body, {
+    results: [{ code: LONG, coupleName: 'Ava Lindqvist & Noah Okafor', weddingDate: '2099-06-12', location: 'Lake Tahoe' }],
+    tooBroad: false,
+  });
+  // Either name in either box; one name is enough.
+  assert.equal((await search({ bride: 'noah', groom: '', year: '2099', month: '06' })).body.results[0].code, LONG);
+  // Unpublished and other months stay out.
+  const codesFound = (await search({ bride: 'ava', groom: '', year: '2099', month: '6' })).body.results.map((x) => x.code);
+  assert.deepEqual(codesFound, [LONG]);
+  assert.equal((await search({ bride: 'nobody', groom: '', year: '2099', month: '6' })).body.results.length, 0);
+  assert.equal((await search({ bride: 'a', groom: '', year: '2099', month: '6' })).body.results.length, 0);
+});
+
+test('name search: older name-based code is still found', async () => {
+  await db.doc('weddingApps/sLegacy').set({ brideName: 'Ann Lee', groomName: 'Ben Cho', websiteSlug: 'ann-lee-ben-cho-2027-06', formCompleted: true });
+  const r = await search({ bride: 'Ann Lee', groom: 'Ben Cho', year: '2027', month: '6' });
+  assert.deepEqual(r.body.results.map((x) => x.code), ['ann-lee-ben-cho-2027-06']);
 });

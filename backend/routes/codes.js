@@ -6,6 +6,9 @@ const codes = require('../lib/codes');
 // these return is already public on the couple's published site.
 //
 //   GET  /api/codes/rules           the rules, for showing hints
+//   GET  /api/codes/search?bride=&groom=&year=&month=
+//                                   published weddings by the couple's names
+//                                   and wedding month: { results, tooBroad }
 //   GET  /api/codes/:code           what a typed code opens (guest "Find your
 //                                   wedding" on the site and in the app)
 //   POST /api/codes/check           { code, weddingId } -> { code (as the
@@ -37,6 +40,22 @@ router.post('/check', async (req, res) => {
   } catch (error) {
     console.error('Error checking a wedding code:', error);
     return res.status(500).json({ error: 'Could not check that code. Please try again.' });
+  }
+});
+
+// Guests without the code: the couple's names (partial, any case, either
+// box) and the month. Each result has the code that opens the wedding.
+router.get('/search', async (req, res) => {
+  const q = req.query || {};
+  const text = (v) => (typeof v === 'string' ? v.slice(0, 120) : '');
+  try {
+    const found = await codes.searchWeddingsByNames(db, {
+      bride: text(q.bride), groom: text(q.groom), year: text(q.year), month: text(q.month),
+    });
+    return res.json(found);
+  } catch (error) {
+    console.error('Error searching weddings by name:', error);
+    return res.status(500).json({ error: 'Something went wrong. Please try again.' });
   }
 });
 
