@@ -121,6 +121,7 @@ async function remindWedding({ data, guestsRef }, { siteUrl, send, now = Date.no
 }
 
 module.exports = {
+  replyToOf,
   REMIND_AGAIN_DAYS, AUTO_DAYS_BEFORE, coupleNames, dueInvitations, waitingWithoutEmail,
   reminderEmail, blockedReason, autoStageDue, remindWedding, formatDeadline,
 };

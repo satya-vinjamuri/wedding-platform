@@ -58,4 +58,11 @@ async function sendEmails(config, messages, fetchImpl = fetch) {
   return result;
 }
 
-module.exports = { emailConfig, isConfigured, allowed, sendEmails, DEFAULT_FROM };
+/** The bare address from "Name <address>". */
+function address(from) {
+  const m = /<([^>]+)>/.exec(from || '');
+  return (m ? m[1] : from || '').trim();
+}
+
+module.exports = {
+  address, emailConfig, isConfigured, allowed, sendEmails, DEFAULT_FROM };

@@ -1,7 +1,7 @@
 'use client';
 
 // Reminders for invitations that haven't replied. WedDesigner can email them
-// from rsvps@weddesigner.io, each guest their own message with a link to the
+// from WedDesigner's own address, each guest their own message with a link to the
 // RSVP page; or the couple sends one from their own email with everyone in BCC.
 
 import { useCallback, useEffect, useMemo, useState } from 'react';

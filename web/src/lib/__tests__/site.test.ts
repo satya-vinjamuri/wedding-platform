@@ -104,7 +104,8 @@ describe("WedDesigner reminder button", () => {
         const { sendState } = await import("@/lib/rsvpReminders");
         expect(sendState(null).canSend).toBe(false);
         expect(sendState(base)).toMatchObject({ canSend: true });
-        expect(sendState(base).note).toMatch(/rsvps@weddesigner\.io/);
+        expect(sendState({ ...base, from: "noreply@weddesigner.io", repliesTo: "us@example.com" }).note).toMatch(/from noreply@weddesigner\.io .*Replies come to us@example\.com/);
+        expect(sendState(base).note).toMatch(/from WedDesigner .*contact info/);
         expect(sendState({ ...base, configured: false })).toMatchObject({ canSend: false, note: expect.stringMatching(/own email/) });
         expect(sendState({ ...base, blocked: "RSVPs have closed, so reminders are off." }).note).toMatch(/closed/);
         expect(sendState({ ...base, due: 0 })).toMatchObject({ canSend: false, note: expect.stringMatching(/last 3 days/) });

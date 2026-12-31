@@ -1,6 +1,6 @@
 // /app/api/rsvp/reminders/send/route.ts
 //
-// Emails a reminder from rsvps@weddesigner.io to every invitation that
+// Emails a reminder from WedDesigner to every invitation that
 // hasn't replied (and wasn't reminded in the last few days).
 
 import { NextRequest, NextResponse } from 'next/server';

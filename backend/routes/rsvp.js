@@ -740,7 +740,7 @@ router.get('/:slug/summary', requireOwner, async (req, res) => {
 });
 
 // ---------- Reminder emails (lib/reminders.js, lib/email.js) ----------
-// Sent by WedDesigner from rsvps@weddesigner.io to invitations that haven't
+// Sent by WedDesigner (from RSVP_FROM_EMAIL) to invitations that haven't
 // replied, never after RSVPs close.
 
 // GET /mine/reminders: whether email is set up, and who a reminder would reach.
@@ -751,6 +751,8 @@ router.get('/:slug/reminders', requireOwner, async (req, res) => {
     const data = req.weddingData || {};
     return res.json({
       configured: email.isConfigured(email.emailConfig()),
+      from: email.address(email.emailConfig().from),
+      repliesTo: reminders.replyToOf(data) || null,
       blocked: reminders.blockedReason(data, isLive),
       due: reminders.dueInvitations(guests).length,
       withoutEmail: reminders.waitingWithoutEmail(guests),

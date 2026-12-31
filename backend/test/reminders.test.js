@@ -119,6 +119,12 @@ test('the couple see who a reminder would reach; others cannot', async () => {
   assert.equal(forMaid.body.due, 0, "the wedding party's own (empty) list, not the couple's");
   const r = await api.call('GET', '/mine/reminders', { uid: 'owner' });
   assert.deepEqual([r.body.configured, r.body.blocked, r.body.due, r.body.withoutEmail, r.body.autoReminders], [true, null, 2, 1, true]);
+  assert.equal(r.body.from, 'rsvps@weddesigner.io');
+  assert.equal(r.body.repliesTo, null);
+  process.env.RSVP_FROM_EMAIL = 'WedDesigner <noreply@weddesigner.io>';
+  try {
+    assert.equal((await api.call('GET', '/mine/reminders', { uid: 'owner' })).body.from, 'noreply@weddesigner.io', 'the sender is one setting');
+  } finally { delete process.env.RSVP_FROM_EMAIL; }
 });
 
 test('Send now reminds those due, only through the test allowlist, and not again right away', async () => {
