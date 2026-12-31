@@ -14,6 +14,7 @@ import 'models/wedding_config.dart';
 import 'providers/account_provider.dart';
 import 'providers/wedding_config_provider.dart';
 import 'services/members_service.dart' show wakeBackend;
+import 'services/push_service.dart';
 import 'theme/brand.dart';
 import 'theme/wedding_theme.dart';
 import 'screens/home_screen.dart';
@@ -35,11 +36,28 @@ void main() async {
   await Firebase.initializeApp();
   await useLocalEmulatorsIfAsked();
 
+  // Push notifications: not awaited, so the app never waits on them.
+  final push = PushService.instance;
+  if (!useFirebaseEmulators) {
+    unawaited(push.start());
+    unawaited(showPushesInForeground());
+  }
+
   runApp(
     MultiProvider(
       providers: [
-        ChangeNotifierProvider(create: (_) => WeddingConfigProvider()),
-        ChangeNotifierProvider(create: (_) => AccountProvider()),
+        ChangeNotifierProvider(create: (_) {
+          final weddings = WeddingConfigProvider();
+          // Follow the open wedding's announcements.
+          String? following;
+          weddings.addListener(() {
+            if (weddings.weddingId == following) return;
+            following = weddings.weddingId;
+            if (!useFirebaseEmulators) unawaited(push.followWedding(following));
+          });
+          return weddings;
+        }),
+        ChangeNotifierProvider(create: (_) => AccountProvider(beforeSignOut: push.unregister)),
       ],
       child: const WeddingApp(),
     ),

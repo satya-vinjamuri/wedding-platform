@@ -183,6 +183,22 @@ void main() {
     expect([account.isSignedIn, account.weddings, account.selected], [false, isEmpty, null]);
   });
 
+  test('the phone stops getting pushes before signing out, and a failure never blocks it', () async {
+    final order = <String>[];
+    final withPush = AccountProvider(auth: auth, members: members, beforeSignOut: () async {
+      order.add('unregister while ${auth.calls.contains('signOut') ? 'signed out' : 'signed in'}');
+    });
+    await withPush.signIn('rio@example.com', 'pw');
+    await withPush.signOut();
+    expect(order, ['unregister while signed in']);
+    expect(withPush.isSignedIn, isFalse);
+
+    final failing = AccountProvider(auth: auth, members: members, beforeSignOut: () async => throw Exception('offline'));
+    await failing.signIn('rio@example.com', 'pw');
+    await failing.signOut();
+    expect(failing.isSignedIn, isFalse);
+  });
+
   test('deleting the account checks the password first, then removes their data, then the login', () async {
     members.weddings = [m('priya', WeddingRole.vendor)];
     await account.signIn('rio@example.com', 'pw');
