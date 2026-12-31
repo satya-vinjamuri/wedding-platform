@@ -1,12 +1,42 @@
 // RSVP reminder emails: who gets one, the email itself, the test allowlist,
 // the couple's send and the daily automatic run. Firestore, firebase-admin
-// and Resend are faked: nothing is sent.
+// and Amazon SES are faked (SES by a local server that answers like it):
+// nothing is sent.
 const { test, beforeEach, afterEach } = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('path');
 const { createDb, fakeAdmin, loadWithFakes, serve, Timestamp } = require('./helpers/fakeFirestore');
 const reminders = require('../lib/reminders');
 const email = require('../lib/email');
+const http = require('http');
+
+// A local stand-in for SES: it records each SendEmail request (body and
+// signature header) and answers like SES does. failFor: addresses to refuse.
+async function startFakeSes({ failFor = [] } = {}) {
+  const requests = [];
+  const server = http.createServer((req, res) => {
+    let text = '';
+    req.on('data', (c) => { text += c; });
+    req.on('end', () => {
+      const body = JSON.parse(text || '{}');
+      requests.push({ method: req.method, path: req.url, authorization: req.headers.authorization || '', body });
+      const to = (body.Destination && body.Destination.ToAddresses || [])[0];
+      if (failFor.includes(to)) {
+        res.writeHead(400, { 'content-type': 'application/json', 'x-amzn-errortype': 'MessageRejected' });
+        return res.end(JSON.stringify({ message: 'Email address is not verified.' }));
+      }
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ MessageId: `fake-${requests.length}` }));
+    });
+  });
+  await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
+  return {
+    requests,
+    endpoint: `http://127.0.0.1:${server.address().port}`,
+    close: () => new Promise((ok) => { server.closeAllConnections(); server.close(ok); }),
+  };
+}
+const SES_ENV = { AWS_ACCESS_KEY_ID: 'AKIATESTONLY', AWS_SECRET_ACCESS_KEY: 'test-secret', AWS_REGION: 'us-east-1' };
 
 const DAY = 24 * 3600 * 1000;
 const isLive = (d) => d.isPublished !== false;
@@ -58,33 +88,65 @@ test('automatic reminders go 14 and 3 days before the deadline, once each', () =
   assert.equal(reminders.autoStageDue({ ...base, rsvpSettings: {} }, new Date('2027-04-29T12:00:00Z')), null, 'off');
 });
 
-test('email settings come from the environment, and the allowlist blocks everyone else', async () => {
-  const config = email.emailConfig({ RESEND_API_KEY: 'k', EMAIL_ALLOWLIST: 'example.com, me@test.dev' });
+test('email settings come from the environment, and the allowlist blocks everyone else', () => {
+  const config = email.emailConfig({ ...SES_ENV, EMAIL_ALLOWLIST: 'example.com, me@test.dev' });
+  assert.ok(email.isConfigured(config));
   assert.equal(config.from, 'WedDesigner RSVPs <rsvps@weddesigner.io>');
   assert.equal(config.siteUrl, 'https://www.weddesigner.io');
+  assert.equal(email.emailConfig({ ...SES_ENV, SES_REGION: 'eu-west-1' }).region, 'eu-west-1', 'SES_REGION wins');
+  assert.equal(email.emailConfig({ ...SES_ENV, RSVP_FROM_EMAIL: 'WedDesigner <noreply@weddesigner.io>' }).from, 'WedDesigner <noreply@weddesigner.io>');
   assert.ok(email.allowed(config, 'x@example.com') && email.allowed(config, 'ME@test.dev'));
   assert.ok(!email.allowed(config, 'real.guest@gmail.com'));
-  const calls = [];
-  const fakeFetch = async (url, init) => { calls.push({ url, init }); return { ok: true }; };
-  const r = await email.sendEmails(config, [{ to: 'x@example.com', subject: 's', text: 't' }, { to: 'real.guest@gmail.com', subject: 's', text: 't' }], fakeFetch);
-  assert.deepEqual([r.sent, r.skipped, r.sentTo], [1, 1, ['x@example.com']]);
-  assert.equal(calls[0].url, 'https://api.resend.com/emails/batch');
-  assert.equal(calls[0].init.headers.Authorization, 'Bearer k');
-  assert.deepEqual(JSON.parse(calls[0].init.body)[0].to, ['x@example.com']);
-  await assert.rejects(email.sendEmails(email.emailConfig({}), [], fakeFetch), /not set up/);
+  for (const missing of ['AWS_ACCESS_KEY_ID', 'AWS_SECRET_ACCESS_KEY', 'AWS_REGION']) {
+    assert.ok(!email.isConfigured(email.emailConfig({ ...SES_ENV, [missing]: '' })), `needs ${missing}`);
+  }
+});
+
+test('each guest gets their own SES email, with the reply address and optional configuration set', () => {
+  const config = email.emailConfig({ ...SES_ENV, SES_CONFIGURATION_SET: 'rsvp-reminders' });
+  const r = email.sendRequest(config, { to: 'kim@example.com', subject: 'S', text: 'T', html: '<p>H</p>', reply_to: 'us@example.com' });
+  assert.deepEqual(r, {
+    FromEmailAddress: 'WedDesigner RSVPs <rsvps@weddesigner.io>',
+    Destination: { ToAddresses: ['kim@example.com'] },
+    ReplyToAddresses: ['us@example.com'],
+    Content: { Simple: { Subject: { Data: 'S', Charset: 'UTF-8' }, Body: { Text: { Data: 'T', Charset: 'UTF-8' }, Html: { Data: '<p>H</p>', Charset: 'UTF-8' } } } },
+    ConfigurationSetName: 'rsvp-reminders',
+  });
+  const plain = email.sendRequest(email.emailConfig(SES_ENV), { to: 'a@b.co', subject: 'S', text: 'T' });
+  assert.equal(plain.ReplyToAddresses, undefined);
+  assert.equal(plain.ConfigurationSetName, undefined);
+  assert.equal(plain.Content.Simple.Body.Html, undefined);
+});
+
+test('sending goes through the real SES library, signed, skipping blocked and counting refused addresses', async () => {
+  const ses = await startFakeSes({ failFor: ['bad@example.com'] });
+  try {
+    const config = email.emailConfig({ ...SES_ENV, SES_ENDPOINT: ses.endpoint, EMAIL_ALLOWLIST: 'example.com' });
+    const msg = (to) => ({ to, subject: 's', text: 't' });
+    const r = await email.sendEmails(config, [msg('x@example.com'), msg('real.guest@gmail.com'), msg('bad@example.com'), msg('y@example.com')]);
+    assert.deepEqual([r.sent, r.skipped, r.failed], [2, 1, 1]);
+    assert.deepEqual(r.sentTo.sort(), ['x@example.com', 'y@example.com']);
+    const sentTo = ses.requests.map((q) => q.body.Destination.ToAddresses[0]).sort();
+    assert.deepEqual(sentTo, ['bad@example.com', 'x@example.com', 'y@example.com'], 'the gmail address never reached SES');
+    for (const q of ses.requests) {
+      assert.equal(q.method, 'POST');
+      assert.equal(q.path, '/v2/email/outbound-emails');
+      assert.match(q.authorization, /^AWS4-HMAC-SHA256 Credential=AKIATESTONLY\/\d{8}\/us-east-1\/ses\/aws4_request/);
+      assert.ok(!q.authorization.includes('test-secret'), 'the secret is never sent');
+    }
+  } finally { await ses.close(); }
+  await assert.rejects(email.sendEmails(email.emailConfig({}), []), /not set up/);
 });
 
 // ---- routes ----
-let db; let api; let sentBatches; let savedFetch; const savedEnv = { ...process.env };
+let db; let api; let ses; let sentBatches; const savedEnv = { ...process.env };
+const ENV_KEYS = ['AWS_ACCESS_KEY_ID', 'AWS_SECRET_ACCESS_KEY', 'AWS_REGION', 'SES_REGION', 'SES_ENDPOINT', 'SES_CONFIGURATION_SET', 'RSVP_FROM_EMAIL', 'EMAIL_ALLOWLIST', 'CRON_SECRET', 'SITE_URL'];
 
 beforeEach(async () => {
-  sentBatches = [];
-  savedFetch = global.fetch;
-  global.fetch = async (url, init) => {
-    if (String(url).startsWith('https://api.resend.com')) { sentBatches.push(JSON.parse(init.body)); return { ok: true, text: async () => '' }; }
-    return savedFetch(url, init);
-  };
-  Object.assign(process.env, { RESEND_API_KEY: 'test-key', EMAIL_ALLOWLIST: 'example.com', CRON_SECRET: 'cron-test', SITE_URL: 'https://www.weddesigner.io' });
+  ses = await startFakeSes();
+  sentBatches = ses.requests; // one SES request per email
+  for (const k of ENV_KEYS) delete process.env[k];
+  Object.assign(process.env, SES_ENV, { SES_ENDPOINT: ses.endpoint, EMAIL_ALLOWLIST: 'example.com', CRON_SECRET: 'cron-test', SITE_URL: 'https://www.weddesigner.io' });
   db = createDb({
     'weddingApps/owner': { brideName: 'Ann', groomName: 'Ben', websiteSlug: 'ann-and-ben', isPublished: true, rsvpDeadline: '2099-05-01', rsvpSettings: { autoReminders: true } },
     'weddingApps/owner/guests/g1': { name: 'Kim Lee', email: 'kim@example.com', rsvpStatus: 'pending' },
@@ -106,11 +168,11 @@ beforeEach(async () => {
   api = await serve('/api/rsvp', router);
 });
 afterEach(async () => {
-  global.fetch = savedFetch;
-  for (const k of ['RESEND_API_KEY', 'EMAIL_ALLOWLIST', 'CRON_SECRET', 'SITE_URL']) {
+  for (const k of ENV_KEYS) {
     if (savedEnv[k] === undefined) delete process.env[k]; else process.env[k] = savedEnv[k];
   }
   await api.close();
+  await ses.close();
 });
 
 test('the couple see who a reminder would reach; others cannot', async () => {
@@ -131,8 +193,9 @@ test('Send now reminds those due, only through the test allowlist, and not again
   const r = await api.call('POST', '/mine/reminders/send', { uid: 'owner' });
   assert.equal(r.status, 200);
   assert.deepEqual([r.body.sent, r.body.skipped, r.body.due], [1, 1, 2]);
-  assert.deepEqual(sentBatches.flat().map((m) => m.to[0]), ['kim@example.com'], 'the real address was never sent to');
-  assert.equal(sentBatches[0][0].from, 'WedDesigner RSVPs <rsvps@weddesigner.io>');
+  assert.deepEqual(sentBatches.map((q) => q.body.Destination.ToAddresses[0]), ['kim@example.com'], 'the real address was never sent to');
+  assert.equal(sentBatches[0].body.FromEmailAddress, 'WedDesigner RSVPs <rsvps@weddesigner.io>');
+  assert.match(sentBatches[0].body.Content.Simple.Body.Text.Data, /\/site\/ann-and-ben\/rsvp/);
   assert.ok(db.docs.get('weddingApps/owner/guests/g1').lastReminderAt, 'marked reminded');
   assert.equal(db.docs.get('weddingApps/owner/guests/g2').lastReminderAt, undefined, 'skipped: not marked');
   const again = await api.call('POST', '/mine/reminders/send', { uid: 'owner' });
@@ -140,9 +203,9 @@ test('Send now reminds those due, only through the test allowlist, and not again
 });
 
 test('no sending when email is not set up, or RSVPs have closed', async () => {
-  delete process.env.RESEND_API_KEY;
+  delete process.env.AWS_SECRET_ACCESS_KEY;
   assert.equal((await api.call('POST', '/mine/reminders/send', { uid: 'owner' })).status, 503);
-  process.env.RESEND_API_KEY = 'test-key';
+  process.env.AWS_SECRET_ACCESS_KEY = 'test-secret';
   db.docs.set('weddingApps/owner', { ...db.docs.get('weddingApps/owner'), rsvpDeadline: '2020-01-01' });
   const closed = await api.call('POST', '/mine/reminders/send', { uid: 'owner' });
   assert.equal(closed.status, 409);

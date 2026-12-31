@@ -793,7 +793,7 @@ router.post('/reminders/run', async (req, res) => {
   const secret = (process.env.CRON_SECRET || '').trim();
   if (!secret || req.headers['x-cron-secret'] !== secret) return res.status(401).json({ error: 'Not allowed.' });
   const config = email.emailConfig();
-  if (!email.isConfigured(config)) return res.status(503).json({ error: 'Email is not set up (RESEND_API_KEY).' });
+  if (!email.isConfigured(config)) return res.status(503).json({ error: 'Email is not set up (AWS SES settings).' });
   try {
     const now = new Date();
     const snap = await db.collection('weddingApps').where('rsvpSettings.autoReminders', '==', true).get();
