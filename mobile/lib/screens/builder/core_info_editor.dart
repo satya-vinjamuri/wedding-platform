@@ -74,6 +74,10 @@ class _CoreInfoEditorState extends State<CoreInfoEditor> {
     );
 
     await _writer.saveChanges(uid, widget.config, updated);
+    // A place picked on the website no longer matches a location changed here.
+    if (updated.weddingLocation != widget.config.weddingLocation) {
+      await _writer.savePartial(uid, {'weddingLocationPlace': null});
+    }
     if (mounted) context.read<WeddingConfigProvider>().applyLocalUpdate(updated);
   }
 

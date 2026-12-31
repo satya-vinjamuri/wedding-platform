@@ -1,15 +1,30 @@
-import { collection, getDocs, limit, query, where } from "firebase/firestore";
-import { db } from "@/lib/firebaseConfig";
+// A wedding code (websiteSlug) is how guests, the public site, the app and the
+// RSVP API find a wedding, so two weddings must never share one. The rules
+// for wedding codes (and the app's 8-character invitation codes) live only in
+// backend/lib/codes.js; the site and the app both ask the backend through
+// /api/codes, so they accept the same codes.
 
-// A wedding code (websiteSlug) is how guests, the public site and the RSVP
-// API find a wedding, so two weddings must never share one.
+/** What a typed code opens: a published wedding, an invitation code, or nothing (null). */
+export async function resolveCode(typed: string): Promise<{ kind: "wedding" | "invite"; code: string; coupleName?: string } | null> {
+    const res = await fetch(`/api/codes/${encodeURIComponent(typed)}`, { cache: "no-store" });
+    if (res.status === 404) return null;
+    if (!res.ok) throw new Error("Couldn't check that code");
+    return res.json();
+}
+
+/**
+ * Whether another wedding already has this code. ownerUid is the wedding
+ * being edited, which may keep its own code (even an older name-based one).
+ */
 export async function isWeddingCodeTaken(code: string, ownerUid: string): Promise<boolean> {
-    const snapshot = await getDocs(query(
-        collection(db, "weddingApps"),
-        where("websiteSlug", "==", code),
-        limit(2)
-    ));
-    return snapshot.docs.some((d) => d.id !== ownerUid);
+    const res = await fetch("/api/codes/check", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code, weddingId: ownerUid }),
+    });
+    if (!res.ok) throw new Error("Couldn't check the wedding code");
+    const { available } = (await res.json()) as { available: boolean };
+    return !available;
 }
 
 // ── Suggesting a code ──────────────────────────────────────────────────────

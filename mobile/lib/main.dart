@@ -9,13 +9,15 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:local_auth/local_auth.dart';
 
 import 'common/layout/layout.dart';
-import 'rsvpForm.dart';
+import 'common/layout/wedding_shell.dart';
 import 'models/wedding_config.dart';
 import 'providers/account_provider.dart';
 import 'providers/wedding_config_provider.dart';
+import 'services/members_service.dart' show wakeBackend;
 import 'theme/brand.dart';
 import 'theme/wedding_theme.dart';
 import 'screens/home_screen.dart';
+import 'screens/account/account_menu.dart';
 import 'screens/account/wedding_hub_screen.dart';
 import 'screens/account/wedding_switcher_screen.dart';
 
@@ -25,6 +27,7 @@ import 'screens/account/wedding_switcher_screen.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  wakeBackend();
 
   // Initialize Firebase.
   // Requires google-services.json (Android) and GoogleService-Info.plist (iOS)
@@ -76,6 +79,10 @@ class WeddingApp extends StatelessWidget {
       theme: config != null && !configProvider.isOwnerMode
           ? WeddingTheme.buildFrom(config)
           : Brand.theme(),
+      // Switch looks at once when moving between weddings (or into the
+      // builder): the two themes' text styles can't be blended, and a
+      // half-blended frame is what made switching feel janky.
+      themeAnimationDuration: Duration.zero,
       home: const AppShell(),
       debugShowCheckedModeBanner: false,
     );
@@ -133,24 +140,34 @@ class _AppShellState extends State<AppShell> {
     final configProvider = context.watch<WeddingConfigProvider>();
     final account = context.watch<AccountProvider>();
 
+    final viewingByCode = configProvider.isViewingByCode && configProvider.isLoaded && configProvider.config != null;
+
     // Signed in: the wedding switcher, or the wedding they picked. Their
-    // role there decides what they see (chats, people, editing).
+    // role there decides what they see (chats, people, editing). A wedding
+    // they opened by its code shows as a guest sees it, with the way back
+    // to their weddings.
     if (account.isSignedIn) {
       final selected = account.selected;
-      if (selected == null) return const WeddingSwitcherScreen();
-      return WeddingHubScreen(
-        key: ValueKey('${selected.weddingId}/${selected.role.wire}'),
-        membership: selected,
-      );
+      if (selected != null) {
+        return WeddingHubScreen(
+          key: ValueKey('${selected.weddingId}/${selected.role.wire}'),
+          membership: selected,
+        );
+      }
+      if (viewingByCode) {
+        return AuthGate(
+          key: ValueKey('code/${configProvider.currentSlug}'),
+          config: configProvider.config!,
+          signedIn: true,
+        );
+      }
+      return const WeddingSwitcherScreen();
     }
 
     // Guest without an account: opened a wedding by its code; go through
     // the password gate.
-    if (!configProvider.isOwnerMode &&
-        !configProvider.isMemberSession &&
-        configProvider.isLoaded &&
-        configProvider.config != null) {
-      return AuthGate(config: configProvider.config!);
+    if (viewingByCode) {
+      return AuthGate(key: ValueKey('code/${configProvider.currentSlug}'), config: configProvider.config!);
     }
 
     // Otherwise show the entry screen (with pre-filled slug if we have one,
@@ -165,7 +182,11 @@ class _AppShellState extends State<AppShell> {
 
 class AuthGate extends StatefulWidget {
   final WeddingConfig config;
-  const AuthGate({super.key, required this.config});
+
+  /// Signed in and looking at a wedding by its code: leaving goes back to
+  /// their weddings instead of the start screen, and keeps them signed in.
+  final bool signedIn;
+  const AuthGate({super.key, required this.config, this.signedIn = false});
 
   @override
   State<AuthGate> createState() => _AuthGateState();
@@ -250,6 +271,15 @@ class _AuthGateState extends State<AuthGate> {
     await prefs.setInt('authTimestamp', DateTime.now().millisecondsSinceEpoch);
   }
 
+  void _exit() {
+    final provider = context.read<WeddingConfigProvider>();
+    if (widget.signedIn) {
+      provider.closeViewedWedding();
+    } else {
+      provider.clearWedding();
+    }
+  }
+
   Future<void> _validatePassword() async {
     final entered = _passwordController.text;
     // Check guest password
@@ -286,7 +316,12 @@ class _AuthGateState extends State<AuthGate> {
     if (_isAuthenticated || !_passwordRequired) {
       return AdminProvider(
         isAdmin: _isAdmin,
-        child: WeddingHomePage(config: widget.config),
+        child: WeddingShell(
+          membership: null,
+          signedIn: widget.signedIn,
+          onExit: _exit,
+          exitLabel: widget.signedIn ? 'Your weddings' : 'Find a different wedding',
+        ),
       );
     }
 
@@ -335,9 +370,8 @@ class _AuthGateState extends State<AuthGate> {
               ),
               const SizedBox(height: 12),
               TextButton(
-                onPressed: () =>
-                    context.read<WeddingConfigProvider>().clearWedding(),
-                child: const Text('← Find a different wedding'),
+                onPressed: _exit,
+                child: Text(widget.signedIn ? '← Your weddings' : '← Find a different wedding'),
               ),
             ],
           ),
@@ -410,14 +444,31 @@ class _WeddingHomePageState extends State<WeddingHomePage> {
         .join(' · ');
     final photo = config.enableSaveDate ? config.saveTheDateImageUrl.trim() : '';
 
+    final shell = WeddingShellScope.of(context);
+
     return Layout(
       title: 'Home',
       body: SafeArea(
         bottom: false,
         child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(24, 48, 24, 32),
+          padding: EdgeInsets.fromLTRB(24, shell?.signedIn == true ? 0 : 48, 24, 32),
           child: Column(
             children: [
+              // Signed in: back to their weddings, and their account.
+              if (shell?.signedIn == true)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 24),
+                  child: Row(children: [
+                    TextButton.icon(
+                      key: const ValueKey('home-exit'),
+                      onPressed: shell!.onExit,
+                      icon: Icon(Icons.swap_horiz, color: style.ink),
+                      label: Text(shell.exitLabel, style: TextStyle(color: style.ink)),
+                    ),
+                    const Spacer(),
+                    AccountMenuButton(color: style.ink),
+                  ]),
+                ),
               Text("WE'RE GETTING MARRIED", style: style.eyebrow(), textAlign: TextAlign.center),
               const SizedBox(height: 20),
               Text.rich(
@@ -442,7 +493,8 @@ class _WeddingHomePageState extends State<WeddingHomePage> {
               if (config.enableRSVP) ...[
                 const SizedBox(height: 28),
                 ElevatedButton(
-                  onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const RSVPFormScreen())),
+                  key: const ValueKey('home-rsvp'),
+                  onPressed: () => shell?.openTab('RSVP'),
                   child: const Text('RSVP'),
                 ),
               ],

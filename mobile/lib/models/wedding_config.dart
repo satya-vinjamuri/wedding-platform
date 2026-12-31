@@ -5,6 +5,7 @@ import 'party_member.dart';
 import 'registry_item.dart';
 import 'story_section.dart';
 import 'wedding_notification.dart';
+import 'travel_places.dart';
 
 /// The single source of truth for a wedding's configuration.
 /// Fetched from (and written to) Firestore at runtime — no placeholders,
@@ -85,6 +86,11 @@ class WeddingConfig {
   final List<String> hotelDetails;
   final List<String> venueDetails;
 
+  /// Places picked on the website for hotel and venue entries, matched to
+  /// entries by name (see travel_places.dart).
+  final List<TravelPlace?> hotelPlaces;
+  final List<TravelPlace?> venuePlaces;
+
   // ── Notifications ─────────────────────────────────────────────────────────
   final bool enableRSVPNotification;
   final bool enableEventNotification;
@@ -139,6 +145,8 @@ class WeddingConfig {
     required this.registries,
     required this.hotelDetails,
     required this.venueDetails,
+    this.hotelPlaces = const [],
+    this.venuePlaces = const [],
     required this.enableRSVPNotification,
     required this.enableEventNotification,
     required this.enablePlannerUpdates,
@@ -225,6 +233,10 @@ class WeddingConfig {
   /// Parses wedding date to DateTime. Returns null if invalid.
   bool get hasFamily =>
       brideSideFamily.isNotEmpty || groomSideFamily.isNotEmpty || pets.isNotEmpty;
+
+  /// Travel is on and has at least one venue or hotel to show.
+  bool get hasTravel =>
+      enableTravel && [...venueDetails, ...hotelDetails].any((e) => e.trim().isNotEmpty);
 
   DateTime? get weddingDateTime {
     try {
@@ -331,6 +343,8 @@ class WeddingConfig {
       registries: parseList('registries', RegistryItem.fromMap),
       hotelDetails: parseStringList('hotelDetails'),
       venueDetails: parseStringList('venueDetails'),
+      hotelPlaces: parseTravelPlaces(data['hotelPlaces']),
+      venuePlaces: parseTravelPlaces(data['venuePlaces']),
       enableRSVPNotification: data['enableRSVPNotification'] as bool? ?? false,
       enableEventNotification: data['enableEventNotification'] as bool? ?? false,
       enablePlannerUpdates: data['enablePlannerUpdates'] as bool? ?? false,
@@ -397,6 +411,8 @@ class WeddingConfig {
       'registries': registries.map((e) => e.toMap()).toList(),
       'hotelDetails': hotelDetails,
       'venueDetails': venueDetails,
+      'hotelPlaces': hotelPlaces,
+      'venuePlaces': venuePlaces,
       'enableRSVPNotification': enableRSVPNotification,
       'enableEventNotification': enableEventNotification,
       'enablePlannerUpdates': enablePlannerUpdates,
@@ -450,6 +466,8 @@ class WeddingConfig {
     List<RegistryItem>? registries,
     List<String>? hotelDetails,
     List<String>? venueDetails,
+    List<TravelPlace?>? hotelPlaces,
+    List<TravelPlace?>? venuePlaces,
     bool? enableRSVPNotification,
     bool? enableEventNotification,
     bool? enablePlannerUpdates,
@@ -501,6 +519,8 @@ class WeddingConfig {
       registries: registries ?? this.registries,
       hotelDetails: hotelDetails ?? this.hotelDetails,
       venueDetails: venueDetails ?? this.venueDetails,
+      hotelPlaces: hotelPlaces ?? this.hotelPlaces,
+      venuePlaces: venuePlaces ?? this.venuePlaces,
       enableRSVPNotification: enableRSVPNotification ?? this.enableRSVPNotification,
       enableEventNotification: enableEventNotification ?? this.enableEventNotification,
       enablePlannerUpdates: enablePlannerUpdates ?? this.enablePlannerUpdates,

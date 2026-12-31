@@ -49,6 +49,10 @@ export default function Dashboard() {
     // The wedding code as last saved to Firestore (used for the site link).
     const [savedSlug, setSavedSlug] = useState("");
     const [activeKey, setActiveKey] = useState("appInfo");
+    // Coming back from the bank setup (Stripe) opens the Registry step.
+    useEffect(() => {
+        if (new URLSearchParams(window.location.search).get("payouts")) setActiveKey("registry");
+    }, []);
     // The wedding being edited (its id is the uid of the account that made
     // it), whether it has been saved yet, and every wedding this account can
     // edit, for the sidebar picker.

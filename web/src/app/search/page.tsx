@@ -8,6 +8,7 @@ import SiteHeader from "@/components/marketing/SiteHeader";
 import { Section, SectionHeading } from "@/components/marketing/ui";
 import { Card, Field, Select, TextInput } from "@/components/dashboard/ui";
 import { generateSlug } from "@/lib/generateSlug";
+import { resolveCode } from "@/lib/weddingCode";
 
 const MONTHS = Array.from({ length: 12 }, (_, i) => ({
     value: String(i + 1).padStart(2, "0"),
@@ -19,12 +20,29 @@ const YEARS = Array.from({ length: 5 }, (_, i) => String(THIS_YEAR - 1 + i));
 export default function FindACouplePage() {
     const router = useRouter();
     const [code, setCode] = useState("");
+    const [codeMessage, setCodeMessage] = useState("");
+    const [opening, setOpening] = useState(false);
     const [names, setNames] = useState({ brideName: "", groomName: "", month: "", year: "" });
 
-    const openCode = (e: React.FormEvent) => {
+    // The backend reads the code with the same rules as the app
+    // (backend/lib/codes.js), so any code the couple chose works here too.
+    const openCode = async (e: React.FormEvent) => {
         e.preventDefault();
-        const clean = code.trim().replace(/\s+/g, "-");
-        if (clean) router.push(`/site/${encodeURIComponent(clean)}`);
+        if (!code.trim() || opening) return;
+        setOpening(true);
+        setCodeMessage("");
+        try {
+            const match = await resolveCode(code);
+            if (match?.kind === "wedding") return router.push(`/site/${encodeURIComponent(match.code)}`);
+            setCodeMessage(match?.kind === "invite"
+                ? "That's an invitation code. Enter it in the WedDesigner app under Join a wedding."
+                : "No wedding found for that code. Check it with the couple.");
+        } catch {
+            // Couldn't check it: open the site page, which looks it up itself.
+            router.push(`/site/${encodeURIComponent(code.trim())}`);
+        } finally {
+            setOpening(false);
+        }
     };
 
     // Older weddings got a code built from both full names and the month.
@@ -58,14 +76,15 @@ export default function FindACouplePage() {
                                         spellCheck={false}
                                         placeholder="e.g. priya-and-arjun"
                                         className="h-11 pl-9 text-base"
-                                        onChange={(e) => setCode(e.target.value)}
+                                        onChange={(e) => { setCode(e.target.value); setCodeMessage(""); }}
                                     />
                                 </div>
                             </Field>
-                            <Button type="submit" size="lg" disabled={!code.trim()}>
+                            <Button type="submit" size="lg" disabled={!code.trim() || opening}>
                                 Open <ArrowRight />
                             </Button>
                         </form>
+                        {codeMessage && <p role="alert" className="mt-3 text-sm text-destructive">{codeMessage}</p>}
                     </Card>
 
                     <details className="group rounded-2xl border bg-card shadow-card">

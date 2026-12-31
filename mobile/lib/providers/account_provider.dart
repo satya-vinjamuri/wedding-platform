@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
@@ -23,6 +24,10 @@ class AccountProvider extends ChangeNotifier {
 
   static const _prefKeyWedding = 'selected_wedding_id';
 
+  /// The last wedding list, per account, so the app opens without waiting
+  /// for the backend (which can take ~15 s to wake on Render).
+  static String _prefKeyList(String uid) => 'weddings_list_$uid';
+
   bool _initialized = false;
   User? _user;
   bool _loading = false;
@@ -43,19 +48,63 @@ class AccountProvider extends ChangeNotifier {
 
   /// Restores a signed-in session at app start, and the wedding they last
   /// had open if they still belong to it.
+  ///
+  /// With a saved wedding list this returns at once, showing it (and the
+  /// wedding they had open), and brings the list up to date in the
+  /// background: the backend can take a while to wake. Without one (first
+  /// start on this phone) it waits for the backend as before.
   Future<void> init() async {
     final user = _auth.currentUser;
     if (user != null && user.emailVerified) {
       _user = user;
-      await refresh();
       final prefs = await SharedPreferences.getInstance();
       final last = prefs.getString(_prefKeyWedding);
-      _selected = _weddings.where((w) => w.weddingId == last).firstOrNull;
-      // Someone in exactly one wedding goes straight to it.
-      if (_selected == null && _weddings.length == 1) _selected = _weddings.first;
+      final saved = _readSavedList(prefs, user.uid);
+      if (saved != null) {
+        _weddings = saved.weddings;
+        _hasOwnWedding = saved.hasOwnWedding;
+        _pickRestored(last);
+        _initialized = true;
+        notifyListeners();
+        unawaited(refresh());
+        return;
+      }
+      await refresh();
+      _pickRestored(last);
     }
     _initialized = true;
     notifyListeners();
+  }
+
+  void _pickRestored(String? last) {
+    _selected = _weddings.where((w) => w.weddingId == last).firstOrNull;
+    // Someone in exactly one wedding goes straight to it.
+    if (_selected == null && _weddings.length == 1) _selected = _weddings.first;
+  }
+
+  ({List<WeddingMembership> weddings, bool hasOwnWedding})? _readSavedList(SharedPreferences prefs, String uid) {
+    final raw = prefs.getString(_prefKeyList(uid));
+    if (raw == null) return null;
+    try {
+      final json = Map<String, dynamic>.from(jsonDecode(raw) as Map);
+      final list = (json['weddings'] as List? ?? const [])
+          .map((w) => WeddingMembership.fromJson(Map<String, dynamic>.from(w as Map)))
+          .whereType<WeddingMembership>()
+          .toList();
+      return (weddings: list, hasOwnWedding: json['hasOwnWedding'] == true);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _saveList() async {
+    final uid = _user?.uid;
+    if (uid == null) return;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_prefKeyList(uid), jsonEncode({
+      'weddings': _weddings.map((w) => w.toJson()).toList(),
+      'hasOwnWedding': _hasOwnWedding,
+    }));
   }
 
   /// Signs in with email and password. Throws [AuthException].
@@ -81,14 +130,22 @@ class AccountProvider extends ChangeNotifier {
 
   /// Reloads the person's weddings from the backend.
   Future<void> refresh() async {
-    if (_user == null) return;
+    final uid = _user?.uid;
+    if (uid == null) return;
     _loading = true;
     _error = null;
     notifyListeners();
     try {
       final result = await _members.myWeddings();
+      if (_user?.uid != uid) {
+        // Signed out (or into another account) while this was loading.
+        _loading = false;
+        notifyListeners();
+        return;
+      }
       _weddings = result.weddings;
       _hasOwnWedding = result.hasOwnWedding;
+      unawaited(_saveList());
       // Keep the selection in step: role may have changed, or they were removed.
       if (_selected != null) {
         _selected = _weddings.where((w) => w.weddingId == _selected!.weddingId).firstOrNull ??
@@ -141,6 +198,7 @@ class AccountProvider extends ChangeNotifier {
   }
 
   Future<void> signOut() async {
+    final uid = _user?.uid;
     await _auth.signOut();
     _user = null;
     _weddings = const [];
@@ -148,6 +206,7 @@ class AccountProvider extends ChangeNotifier {
     _selected = null;
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_prefKeyWedding);
+    if (uid != null) await prefs.remove(_prefKeyList(uid));
     notifyListeners();
   }
 

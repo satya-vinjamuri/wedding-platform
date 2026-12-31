@@ -17,6 +17,10 @@ class _EventDraft {
   final TextEditingController location;
   final TextEditingController dressCode;
 
+  /// The place picked on the website, and the location text it was saved with.
+  final Map<String, dynamic>? place;
+  final String placeLocation;
+
   _EventDraft({
     required this.id,
     required this.name,
@@ -25,6 +29,8 @@ class _EventDraft {
     required this.endTime,
     required this.location,
     required this.dressCode,
+    this.place,
+    this.placeLocation = '',
   });
 
   factory _EventDraft.fromEvent(WeddingEvent e) => _EventDraft(
@@ -35,6 +41,8 @@ class _EventDraft {
         endTime: TextEditingController(text: e.endTime),
         location: TextEditingController(text: e.location),
         dressCode: TextEditingController(text: e.dressCode),
+        place: e.place,
+        placeLocation: e.location,
       );
 
   factory _EventDraft.empty() => _EventDraft(
@@ -55,6 +63,8 @@ class _EventDraft {
         endTime: endTime.text.trim(),
         location: location.text.trim(),
         dressCode: dressCode.text.trim(),
+        // Kept unless the location was edited here.
+        place: location.text.trim() == placeLocation ? place : null,
       );
 }
 

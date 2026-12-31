@@ -18,6 +18,29 @@ export interface RsvpSettings {
 
 export const defaultRsvpSettings: RsvpSettings = { mealOptions: [], events: {}, smallWeddingNote: false, lockAtDeadline: true };
 
+/**
+ * When replies close: the end of the deadline day wherever the guest is (the
+ * last time zone to finish that day is UTC-12). Same rule as deadlineState()
+ * in backend/routes/rsvpPeople.js. Null when there's no valid deadline.
+ */
+export function rsvpClosesAt(deadline?: string): Date | null {
+    if (!deadline || !/^\d{4}-\d{2}-\d{2}$/.test(deadline)) return null;
+    const closes = new Date(`${deadline}T23:59:59-12:00`);
+    return isNaN(closes.getTime()) ? null : closes;
+}
+
+/** Whether guests can no longer change their replies. */
+export function rsvpClosed(deadline: string | undefined, settings: Pick<RsvpSettings, 'lockAtDeadline'> | undefined, now = new Date()): boolean {
+    const closes = rsvpClosesAt(deadline);
+    return !!closes && settings?.lockAtDeadline !== false && now.getTime() > closes.getTime();
+}
+
+/** A deadline as people say it: "June 1, 2027". */
+export function formatRsvpDate(deadline: string): string {
+    const d = new Date(`${deadline}T12:00:00Z`);
+    return isNaN(d.getTime()) ? deadline : d.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+}
+
 export interface InvitationPerson {
     id: string;
     name: string;
@@ -75,6 +98,8 @@ export interface GuestRecord {
     replies: Record<string, Record<string, Reply>>;
     meals: Record<string, Record<string, string>>;
     respondedAt: string | null;
+    /** The spreadsheet import that added it (its file name), if any. */
+    importBatch?: { id: string; name: string } | null;
 }
 
 export interface EventSummaryItem {

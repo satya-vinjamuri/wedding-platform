@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import '../../models/wedding_role.dart';
 import '../../providers/account_provider.dart';
 import '../../services/members_service.dart';
+import '../find_wedding_screen.dart';
 import 'account_menu.dart';
 
 /// Where a signed-in person lands: every wedding they belong to, with their
@@ -30,6 +31,7 @@ class WeddingSwitcherScreen extends StatelessWidget {
           onOpen: account.select,
           onStartOwn: account.startOwnWedding,
           onJoin: () => showDialog<void>(context: context, builder: (_) => const JoinWeddingDialog()),
+          onFind: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const FindWeddingScreen())),
         ),
       ),
     );
@@ -46,12 +48,16 @@ class WeddingSwitcherList extends StatelessWidget {
   final VoidCallback onStartOwn;
   final VoidCallback onJoin;
 
+  /// Look at a wedding by its code, as a guest would, without joining it.
+  final VoidCallback? onFind;
+
   const WeddingSwitcherList({
     super.key,
     required this.weddings,
     required this.onOpen,
     required this.onStartOwn,
     required this.onJoin,
+    this.onFind,
     this.loading = false,
     this.error,
     this.showStartOwn = false,
@@ -93,6 +99,16 @@ class WeddingSwitcherList extends StatelessWidget {
             minimumSize: const Size.fromHeight(48),
           ),
         ),
+        if (onFind != null) ...[
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            key: const ValueKey('switcher-find'),
+            onPressed: onFind,
+            icon: const Icon(Icons.search),
+            label: const Text('Look up a wedding by its code'),
+            style: OutlinedButton.styleFrom(foregroundColor: Brand.ink, minimumSize: const Size.fromHeight(48)),
+          ),
+        ],
         if (showStartOwn) ...[
           const SizedBox(height: 8),
           OutlinedButton.icon(
@@ -168,7 +184,9 @@ class RoleChip extends StatelessWidget {
   }
 }
 
-/// Enter an invitation code from a couple.
+/// Enter a code from a couple: an invitation code (joins with the role it was
+/// made for) or their wedding code from the website (joins as a guest). The
+/// backend reads both (backend/lib/codes.js); nothing is checked here.
 class JoinWeddingDialog extends StatefulWidget {
   const JoinWeddingDialog({super.key});
 
@@ -209,16 +227,16 @@ class _JoinWeddingDialogState extends State<JoinWeddingDialog> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('Enter the invitation code the couple sent you.'),
+          const Text('Enter the invitation code or wedding code the couple sent you.'),
           const SizedBox(height: 12),
           TextField(
             controller: _code,
             autofocus: true,
             enabled: !_joining,
-            textCapitalization: TextCapitalization.characters,
+            autocorrect: false,
             decoration: const InputDecoration(
-              labelText: 'Invitation code',
-              hintText: 'ABCD-EFGH',
+              labelText: 'Invitation or wedding code',
+              hintText: 'ABCD-EFGH or priya-and-arjun',
               border: OutlineInputBorder(),
             ),
             onSubmitted: (_) => _join(),

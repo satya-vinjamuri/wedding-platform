@@ -89,6 +89,21 @@ class WeddingPeople {
 
 /// Calls the backend's /api/members routes (backend/routes/members.js) as
 /// the signed-in person.
+/// Starts waking the backend as the app opens. On Render's plan it sleeps
+/// when idle and takes ~15 s to answer the first request; by the time
+/// someone has typed a code or opened their weddings it is ready. Nothing
+/// waits for this, and any failure is ignored.
+void wakeBackend({http.Client? client}) {
+  final c = client ?? http.Client();
+  c
+      .get(Uri.parse('$backendBaseUrl/api/codes/rules'))
+      .timeout(const Duration(seconds: 30))
+      .then((_) {}, onError: (_) {})
+      .whenComplete(() {
+    if (client == null) c.close();
+  });
+}
+
 class MembersService {
   MembersService({http.Client? client, Future<String?> Function()? idToken})
       : _client = client ?? http.Client(),

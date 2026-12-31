@@ -1,5 +1,19 @@
 # Testing the couple and guest flow
 
+## Automated tests
+
+Run these before a change goes out. None of them touch live data.
+
+| Part | Command | What it covers |
+| --- | --- | --- |
+| Backend | `cd backend && npm test` | Routes and helpers, with Firestore and outside services faked (`test/helpers/fakeFirestore.js`) |
+| Website | `cd web && npm test` | Helpers in `src/lib` and the API routes, with the backend faked (Vitest) |
+| Mobile app | `cd mobile && flutter test` | Models, services, providers and screens |
+| Security rules | `cd tests/firebase && npm test` | Firestore rules and the members API, on the local emulators |
+| App on a simulator | `mobile/integration_test/` | Real app against the local emulators; see `tests/firebase/README.md` |
+
+## By hand
+
 A walkthrough of WedDesigner from sign-up to a guest's RSVP. Run it on a test
 account, ideally against a separate Firebase project, since every save and
 publish writes real data.

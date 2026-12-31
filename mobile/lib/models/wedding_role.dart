@@ -98,6 +98,18 @@ class WeddingMembership {
     );
   }
 
+  /// The same fields [fromJson] reads, for saving the list on the phone.
+  Map<String, dynamic> toJson() => {
+        'weddingId': weddingId,
+        'role': role.wire,
+        'isOwner': isOwner,
+        'coupleName': coupleName,
+        'appName': appName,
+        'websiteSlug': websiteSlug,
+        'weddingDate': weddingDate,
+        'displayName': displayName,
+      };
+
   String get title {
     if (coupleName.trim().isNotEmpty) return coupleName;
     if (appName.trim().isNotEmpty) return appName;

@@ -14,8 +14,10 @@ import type { SiteTheme } from "@/lib/theme";
 import type { EventDetails } from "@/types/FormState";
 import { sitePages, sitePath, type SitePageId } from "@/lib/sitePages";
 import { faqQuestion } from "@/lib/faq";
+import { mapsUrl } from "@/lib/googlePlaces";
 import WeddingParty from "./WeddingParty";
 import RSVP from "./RSVP";
+import GiftRegistry from "./GiftRegistry";
 
 const parseDay = (date: string) => {
     const d = date ? parseISO(date) : null;
@@ -30,7 +32,6 @@ const timeLabel = (t: string) => {
     return format(d, m ? "h:mm a" : "h a");
 };
 
-const mapsUrl = (place: string) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(place)}`;
 
 const ensureUrl = (url: string) => (/^https?:\/\//i.test(url) ? url : `https://${url}`);
 const hostOf = (url: string) => {
@@ -77,6 +78,7 @@ function downloadIcs(event: EventDetails) {
         event.startTime ? `DTSTART:${day}${t(event.startTime)}` : `DTSTART;VALUE=DATE:${day}`,
         event.endTime && event.startTime ? `DTEND:${day}${t(event.endTime)}` : "",
         event.location ? `LOCATION:${event.location.replace(/[,;]/g, (c) => `\\${c}`)}` : "",
+        event.place ? `GEO:${event.place.lat};${event.place.lng}` : "",
         event.dressCode ? `DESCRIPTION:Dress code: ${event.dressCode}` : "",
         "END:VEVENT",
         "END:VCALENDAR",
@@ -268,7 +270,7 @@ export default function WeddingSite({ wedding: w, theme, page = "home" }: { wedd
                                                         <div className="mt-2 space-y-1 text-sm opacity-85">
                                                             {e.location && (
                                                                 <a
-                                                                    href={mapsUrl(e.location)}
+                                                                    href={mapsUrl(e.location, e.place)}
                                                                     target="_blank"
                                                                     rel="noopener noreferrer"
                                                                     className="flex items-start gap-2 underline-offset-4 hover:underline"
@@ -322,9 +324,19 @@ export default function WeddingSite({ wedding: w, theme, page = "home" }: { wedd
                                 <div key={g.title} className={travel.venues.length && travel.hotels.length ? "" : "md:col-span-2"}>
                                     <h3 className="mb-4 text-sm font-semibold uppercase tracking-[0.2em] opacity-70">{g.title}</h3>
                                     <div className="space-y-4">
-                                        {g.items.map((text, i) => (
+                                        {g.items.map(({ text, place }, i) => (
                                             <div key={i} className="rounded-2xl border p-5" style={cardStyle}>
                                                 <RichLines text={text} />
+                                                {place && (
+                                                    <a
+                                                        href={mapsUrl(place.name, place)}
+                                                        target="_blank"
+                                                        rel="noopener noreferrer"
+                                                        className="mt-3 inline-block text-sm underline underline-offset-4 opacity-80 hover:opacity-100"
+                                                    >
+                                                        Map & directions
+                                                    </a>
+                                                )}
                                             </div>
                                         ))}
                                     </div>
@@ -336,26 +348,36 @@ export default function WeddingSite({ wedding: w, theme, page = "home" }: { wedd
 
             {show("registry") && (
                 <Section id="registry" eyebrow="With gratitude" title="Registry" font={theme.font}>
-                    <div className="mx-auto grid max-w-3xl gap-4 sm:grid-cols-2">
-                        {w.registries.map((r, i) => (
-                            <a
-                                key={i}
-                                href={ensureUrl(r.url)}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="group flex items-center justify-between gap-4 rounded-2xl border p-5 transition hover:-translate-y-0.5 hover:shadow-md"
-                                style={cardStyle}
-                            >
-                                <span className="min-w-0">
-                                    <span className="block truncate text-xl" style={{ fontFamily: theme.font }}>
-                                        {r.label || hostOf(r.url)}
-                                    </span>
-                                    <span className="block truncate text-sm opacity-70">{hostOf(r.url)}</span>
-                                </span>
-                                <ExternalLink size={18} className="shrink-0 opacity-60 transition group-hover:opacity-100" />
-                            </a>
-                        ))}
-                    </div>
+                    {w.registryItems.length > 0 && (
+                        <GiftRegistry weddingId={w.id} items={w.registryItems} theme={theme} cardStyle={cardStyle} lineColor={line} />
+                    )}
+                    {w.registries.length > 0 && (
+                        <div className={w.registryItems.length > 0 ? "mt-14" : ""}>
+                            {w.registryItems.length > 0 && (
+                                <p className="mb-5 text-center font-sans text-xs font-semibold uppercase tracking-[0.3em] opacity-60">We&apos;re also registered at</p>
+                            )}
+                            <div className="mx-auto flex max-w-3xl flex-wrap justify-center gap-4">
+                                {w.registries.map((r, i) => (
+                                    <a
+                                        key={i}
+                                        href={ensureUrl(r.url)}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="group flex w-full items-center justify-between gap-4 rounded-2xl border p-5 transition hover:-translate-y-0.5 hover:shadow-md sm:w-[calc(50%-0.5rem)]"
+                                        style={cardStyle}
+                                    >
+                                        <span className="min-w-0">
+                                            <span className="block truncate text-xl" style={{ fontFamily: theme.font }}>
+                                                {r.label || hostOf(r.url)}
+                                            </span>
+                                            <span className="block truncate text-sm opacity-70">{hostOf(r.url)}</span>
+                                        </span>
+                                        <ExternalLink size={18} className="shrink-0 opacity-60 transition group-hover:opacity-100" />
+                                    </a>
+                                ))}
+                            </div>
+                        </div>
+                    )}
                 </Section>
             )}
 

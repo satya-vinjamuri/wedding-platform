@@ -96,7 +96,10 @@ test('an invitation works once, and not for the couple\'s own wedding', async ()
   assert.equal((await join('nobody', body.invite.code)).status, 200); // same person retrying is fine
   assert.equal((await join('dj', body.invite.code)).status, 410);
   assert.equal((await join('dj', 'ZZZZZZZZ')).status, 404);
-  assert.equal((await join('dj', 'abc')).status, 400);
+  // Any length can be a wedding code from the website (codes.test.js), so a
+  // short code is looked up, not refused for its length.
+  assert.equal((await join('dj', 'abc')).status, 404);
+  assert.equal((await join('dj', '  ')).status, 400);
 });
 
 test('already a member: a second invitation does not change the role', async () => {

@@ -15,7 +15,7 @@ export const requiredScreens: ScreenToggle[] = [
 export const screenToggles: ScreenToggle[] = [
     { label: "Our story", field: "enableStory", description: "How you met, told in a few short chapters." },
     { label: "Wedding party & family", field: "enableWeddingParty", description: "Introduce the people standing with you, and your family." },
-    { label: "Registry", field: "enableRegistry", description: "Links to the places you're registered." },
+    { label: "Registry", field: "enableRegistry", description: "Your registry links, or a registry right here." },
     { label: "Travel & stay", field: "enableTravel", description: "Venues, hotels and room blocks for out-of-town guests." },
 ];
 
@@ -72,7 +72,7 @@ export const getSidebarItems = (form: FormState): SidebarItem[] => [
         key: "registry",
         group: "Your wedding" as const,
         condition: form.enableRegistry,
-        complete: (form.registries || []).length > 0,
+        complete: (form.registries || []).length > 0 || (form.registryItems || []).length > 0,
     },
     {
         label: "FAQs & contacts",

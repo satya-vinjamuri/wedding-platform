@@ -39,7 +39,8 @@ class SiteStyle extends ThemeExtension<SiteStyle> {
     final c = color ?? ink;
     switch (font.toLowerCase()) {
       case 'script':
-        return GoogleFonts.dancingScript(fontSize: fontSize * 1.1, fontWeight: fontWeight ?? FontWeight.w500, color: c, height: height);
+        // Same size as the site's Script headings (no enlarging).
+        return GoogleFonts.dancingScript(fontSize: fontSize, fontWeight: fontWeight ?? FontWeight.w500, color: c, height: height);
       case 'sans':
         return TextStyle(fontFamily: Brand.sans, fontSize: fontSize, fontWeight: fontWeight ?? FontWeight.w600, color: c, height: height);
       case 'serif':
@@ -48,12 +49,13 @@ class SiteStyle extends ThemeExtension<SiteStyle> {
     }
   }
 
-  /// The site's small spaced capitals ("JOIN US").
+  /// The site's small spaced capitals ("JOIN US"): 12 px, 0.3em apart, as
+  /// WeddingSite.tsx's text-xs tracking-[0.3em].
   TextStyle eyebrow() => TextStyle(
         fontFamily: Brand.sans,
-        fontSize: 11,
+        fontSize: 12,
         fontWeight: FontWeight.w600,
-        letterSpacing: 3,
+        letterSpacing: 12 * 0.3,
         color: ink.withValues(alpha: 0.6),
       );
 

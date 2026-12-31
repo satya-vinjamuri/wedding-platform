@@ -16,6 +16,7 @@ import { sideLabel } from "@/lib/weddingParty";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Card, EmptyState, Field, IconButton, PageHeader, Select, StepNav, TextInput } from "@/components/dashboard/ui";
+import { PlaceInput } from "@/components/dashboard/PlaceInput";
 import { cn } from "@/lib/utils";
 
 type Track = "weddingEvents" | "brideEvents" | "groomEvents";
@@ -124,7 +125,10 @@ export default function Schedule({ form, setForm, goNext, goBack }: Props) {
             next.notifications = [...(prev.notifications || []).filter((n) => n.relatedEventId !== cleaned.id), reminder];
             if (cleaned.name.toLowerCase() === "wedding ceremony") {
                 if (!prev.weddingDate) next.weddingDate = cleaned.date;
-                if (!prev.weddingLocation) next.weddingLocation = cleaned.location;
+                if (!prev.weddingLocation) {
+                    next.weddingLocation = cleaned.location;
+                    next.weddingLocationPlace = cleaned.place ?? null;
+                }
             }
             return next;
         });
@@ -287,11 +291,12 @@ export default function Schedule({ form, setForm, goNext, goBack }: Props) {
                                 </Field>
                             </div>
                             <Field label="Location" htmlFor="ev-loc" optional>
-                                <TextInput
+                                <PlaceInput
                                     id="ev-loc"
                                     value={draft.location}
+                                    place={draft.place}
                                     placeholder="Venue name and address"
-                                    onChange={(e) => setDraft({ ...draft, location: e.target.value })}
+                                    onChange={(location, place) => setDraft({ ...draft, location, place })}
                                 />
                             </Field>
                             <Field label="Dress code" htmlFor="ev-dress" optional>

@@ -3,6 +3,7 @@ const router = express.Router();
 const admin = require('firebase-admin');
 const db = require('../firebase/firebase'); // also initializes firebase-admin
 const { canEditWedding, roleInWedding } = require('../lib/roles');
+const columnMatch = require('../lib/columnMatch');
 const {
   normalizeName,
   nameMatches,
@@ -399,6 +400,8 @@ async function requireOwner(req, res, next) {
   // Which wedding: the caller's own (its id is their uid) unless the request
   // names another with the X-Wedding-Id header. Another wedding needs the
   // caller to be a creator/admin there (role 'couple', backend/lib/roles.js).
+  req.uid = decoded.uid;
+  req.userEmail = decoded.email_verified ? decoded.email || '' : '';
   const named = (req.headers['x-wedding-id'] || '').toString().trim();
   const weddingId = named || decoded.uid;
   if (!isDocId(weddingId)) {
@@ -413,6 +416,7 @@ async function requireOwner(req, res, next) {
       if (!canEditWedding(role)) {
         return res.status(403).json({ error: 'Only the couple and the people they add as creators can manage this wedding.' });
       }
+      req.weddingRef = ref;
       req.guestsRef = ref.collection('guests');
       req.weddingData = snap.data() || {};
       return next();
@@ -422,6 +426,7 @@ async function requireOwner(req, res, next) {
     // before the wedding has been saved or given a code: the couple can build
     // their list first, and it stays put when they save or change the code.
     const snap = await ref.get();
+    req.weddingRef = ref;
     req.guestsRef = ref.collection('guests');
     req.weddingData = snap.exists ? snap.data() : {};
     return next();
@@ -449,6 +454,8 @@ function ownerGuest(doc, events) {
     id: doc.id,
     name: g.name || '',
     phone: g.phone || '',
+    // Which spreadsheet import added it, so a whole import can be taken back.
+    importBatch: g.importBatch && g.importBatch.id ? { id: g.importBatch.id, name: g.importBatch.name || '' } : null,
     email: g.email || '',
     members: membersOf(g).map((m) => ({ id: m.id, name: m.name })),
     plusOnes: plusOneCount(g),
@@ -519,6 +526,19 @@ function guestFields(input, existing) {
 }
 
 // GET /mine/guests — the full guest list.
+// Guest spreadsheet import: which column holds what, from Claude's small
+// model. The page sends only the headings and a few sample cells (and the
+// server cuts them down again in lib/columnMatch.js); the couple confirms
+// every match. Off without ANTHROPIC_API_KEY: the page keeps its own guesses.
+router.post('/mine/import/columns', requireOwner, async (req, res) => {
+  const { headers, samples, events } = req.body || {};
+  if (!Array.isArray(headers) || headers.length === 0) {
+    return res.status(400).json({ error: 'Column headings are required.' });
+  }
+  const result = await columnMatch.matchColumns({ headers, samples, events });
+  res.json(result);
+});
+
 router.get('/:slug/guests', requireOwner, async (req, res) => {
   try {
     const snapshot = await req.guestsRef.get();
@@ -531,7 +551,9 @@ router.get('/:slug/guests', requireOwner, async (req, res) => {
 });
 
 // POST /mine/guests — add one or many invitations.
-// body: { guests: [{ name?, members?, plusOnes?, allowedGuests?, phone?, email?, invitedEvents? }] }
+// body: { guests: [{ name?, members?, plusOnes?, allowedGuests?, phone?, email?, invitedEvents? }],
+//         importName? } — importName (the file's name) tags every invitation
+//         from one spreadsheet import, so the couple can remove that import.
 router.post('/:slug/guests', requireOwner, async (req, res) => {
   const guests = Array.isArray(req.body?.guests) ? req.body.guests : null;
   if (!guests || guests.length === 0) {
@@ -540,6 +562,9 @@ router.post('/:slug/guests', requireOwner, async (req, res) => {
   if (guests.length > 2000) {
     return res.status(400).json({ error: 'Import at most 2,000 invitations at a time.' });
   }
+
+  const importName = typeof req.body?.importName === 'string' ? req.body.importName.trim().slice(0, 120) : '';
+  const importBatch = importName ? { id: req.guestsRef.doc().id, name: importName, at: new Date() } : null;
 
   try {
     const events = scheduleEvents(req.weddingData || {});
@@ -563,6 +588,7 @@ router.post('/:slug/guests', requireOwner, async (req, res) => {
           smsOptIn: false,
           respondedAt: null,
           createdAt: new Date(),
+          ...(importBatch ? { importBatch } : {}),
         };
         batch.set(ref, payload);
         created.push({ ref, payload });
@@ -575,6 +601,37 @@ router.post('/:slug/guests', requireOwner, async (req, res) => {
   } catch (error) {
     console.error('Error importing guests:', error);
     return res.status(500).json({ error: 'Failed to import guests.' });
+  }
+});
+
+// POST /mine/guests/remove — take invitations off the list.
+// body: { ids: [guestId, ...] } or { all: true }. The page confirms first.
+router.post('/:slug/guests/remove', requireOwner, async (req, res) => {
+  const body = req.body || {};
+  const all = body.all === true;
+  const ids = Array.isArray(body.ids) ? [...new Set(body.ids.filter(isDocId))] : [];
+  if (!all && ids.length === 0) {
+    return res.status(400).json({ error: 'Choose the invitations to remove.' });
+  }
+  if (ids.length > 5000) {
+    return res.status(400).json({ error: 'Remove at most 5,000 invitations at a time.' });
+  }
+
+  try {
+    const refs = all
+      ? (await req.guestsRef.get()).docs.map((d) => req.guestsRef.doc(d.id))
+      : ids.map((id) => req.guestsRef.doc(id));
+    // Firestore batches hold at most 500 writes.
+    for (let i = 0; i < refs.length; i += 450) {
+      const batch = db.batch();
+      refs.slice(i, i + 450).forEach((ref) => batch.delete(ref));
+      // eslint-disable-next-line no-await-in-loop
+      await batch.commit();
+    }
+    return res.status(200).json({ removed: refs.length });
+  } catch (error) {
+    console.error('Error removing guests:', error);
+    return res.status(500).json({ error: "Couldn't remove those invitations. Please try again." });
   }
 });
 
@@ -681,3 +738,8 @@ router.get('/:slug/summary', requireOwner, async (req, res) => {
 });
 
 module.exports = router;
+
+// Shared with routes/registry.js.
+module.exports.requireOwner = requireOwner;
+module.exports.getWeddingById = getWeddingById;
+module.exports.isLive = isLive;
