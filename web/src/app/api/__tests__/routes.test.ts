@@ -2,6 +2,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { POST as removeGuests } from "@/app/api/rsvp/guests/remove/route";
 import { GET as membersGet, POST as membersPost } from "@/app/api/members/[...path]/route";
+import { GET as remindersGet } from "@/app/api/rsvp/reminders/route";
+import { POST as remindersSend } from "@/app/api/rsvp/reminders/send/route";
 import { POST as unlock } from "@/app/api/site/unlock/route";
 import { siteAccessCookie, siteAccessToken } from "@/lib/publicWedding";
 
@@ -84,5 +86,24 @@ describe("POST /api/site/unlock", () => {
         expect((await unlock(req("/api/site/unlock", { slug: "ab", password: "x" }))).status).toBe(404);
         backend.mockReturnValueOnce(reply(404, {}));
         expect((await unlock(req("/api/site/unlock", { slug: "zz", password: "x" }))).status).toBe(404);
+    });
+});
+
+describe("RSVP reminder routes", () => {
+    it("ask the backend for the couple's own wedding, with their sign-in", async () => {
+        backend.mockReturnValueOnce(reply(200, { configured: true, due: 2 }));
+        const res = await remindersGet(req("/api/rsvp/reminders", undefined, { authorization: "Bearer t", "x-wedding-id": "w1" }));
+        expect(await res.json()).toEqual({ configured: true, due: 2 });
+        const [url, init] = backend.mock.calls[0];
+        expect(url).toMatch(/\/api\/rsvp\/mine\/reminders$/);
+        expect(init.headers).toMatchObject({ Authorization: "Bearer t", "X-Wedding-Id": "w1" });
+    });
+    it("send posts to the backend and passes its refusal through", async () => {
+        backend.mockReturnValueOnce(reply(503, { error: "Reminder emails aren't set up yet." }));
+        const res = await remindersSend(req("/api/rsvp/reminders/send", {}, { authorization: "Bearer t" }));
+        expect(res.status).toBe(503);
+        const [url, init] = backend.mock.calls[0];
+        expect(url).toMatch(/\/api\/rsvp\/mine\/reminders\/send$/);
+        expect(init.method).toBe("POST");
     });
 });

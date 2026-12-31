@@ -5,7 +5,7 @@
 // small-wedding note. Saved with the wedding (the Save button).
 
 import { useState } from 'react';
-import { Lock, Plus, UtensilsCrossed, Users, X } from 'lucide-react';
+import { BellRing, Lock, Plus, UtensilsCrossed, Users, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, Field, TextInput, Toggle, ToggleRow } from '@/components/dashboard/ui';
 import { rsvpReminders } from '@/components/mobile/Notifications';
@@ -78,6 +78,16 @@ export default function RsvpSettingsCard({ form, handleChange, events }: Props) 
                     description="Guests can see their reply but not change it. You can still edit replies here."
                     checked={settings.lockAtDeadline !== false}
                     onCheckedChange={(v) => update({ lockAtDeadline: v })}
+                />
+
+                <ToggleRow
+                    icon={<BellRing size={17} />}
+                    title="Email reminders before the deadline"
+                    description={deadline
+                        ? 'WedDesigner emails invitations that haven’t replied, 14 days and 3 days before your deadline. Needs a published website.'
+                        : 'Set a reply-by date first. WedDesigner then emails invitations that haven’t replied, 14 days and 3 days before it.'}
+                    checked={!!settings.autoReminders}
+                    onCheckedChange={(v) => update({ autoReminders: v })}
                 />
 
                 <ToggleRow

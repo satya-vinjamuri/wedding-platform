@@ -91,9 +91,23 @@ describe("site pages", () => {
 
 describe("reminder email link", () => {
     it("is a full link to the site's RSVP page", async () => {
-        const { rsvpLink } = await import("@/components/dashboard/RsvpReminders");
+        const { rsvpLink } = await import("@/lib/rsvpReminders");
         expect(rsvpLink("/site/ann-and-ben", "https://www.weddesigner.io")).toBe("https://www.weddesigner.io/site/ann-and-ben/rsvp");
         expect(rsvpLink("/site/ann-and-ben/", "http://localhost:3000/")).toBe("http://localhost:3000/site/ann-and-ben/rsvp");
         expect(rsvpLink("https://example.com/site/x", "https://www.weddesigner.io")).toBe("https://example.com/site/x/rsvp");
+    });
+});
+
+describe("WedDesigner reminder button", () => {
+    const base = { configured: true, blocked: null, due: 4, withoutEmail: 0, remindAgainDays: 3 };
+    it("sends only when email is set up, RSVPs are open and someone is due", async () => {
+        const { sendState } = await import("@/lib/rsvpReminders");
+        expect(sendState(null).canSend).toBe(false);
+        expect(sendState(base)).toMatchObject({ canSend: true });
+        expect(sendState({ ...base, from: "noreply@weddesigner.io", repliesTo: "us@example.com" }).note).toMatch(/from noreply@weddesigner\.io .*Replies come to us@example\.com/);
+        expect(sendState(base).note).toMatch(/from WedDesigner .*contact info/);
+        expect(sendState({ ...base, configured: false })).toMatchObject({ canSend: false, note: expect.stringMatching(/own email/) });
+        expect(sendState({ ...base, blocked: "RSVPs have closed, so reminders are off." }).note).toMatch(/closed/);
+        expect(sendState({ ...base, due: 0 })).toMatchObject({ canSend: false, note: expect.stringMatching(/last 3 days/) });
     });
 });

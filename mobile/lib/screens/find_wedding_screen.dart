@@ -49,8 +49,60 @@ class _FindWeddingScreenState extends State<FindWeddingScreen> {
       final c = _code.text.trim().toLowerCase();
       return c.isEmpty ? null : c;
     }
-    if (_bride.text.trim().isEmpty || _groom.text.trim().isEmpty || _month == null || _year == null) return null;
+    // At least one name (two letters in all) and the month.
+    if ((_bride.text + _groom.text).trim().length < 2 || _month == null || _year == null) return null;
     return slugFromNames(_bride.text, _groom.text, _year!, _month!);
+  }
+
+  // Name search: the weddings to pick from (null before a search).
+  WeddingSearch? _found;
+  String? _searchMessage;
+
+  /// Searches the couple's names on the backend and lists what it finds.
+  /// If the backend can't answer, tries the code older weddings got from
+  /// both full names, as before.
+  Future<void> _searchNames(WeddingConfigProvider provider, String legacyCode) async {
+    setState(() {
+      _resolving = true;
+      _found = null;
+      _searchMessage = null;
+    });
+    try {
+      final found = await CodeService().search(bride: _bride.text, groom: _groom.text, year: _year!, month: _month!);
+      if (!mounted) return;
+      setState(() {
+        _found = found;
+        if (found.results.isEmpty) {
+          _searchMessage = 'No published wedding matches those names in that month. Check the spelling, or use the wedding code from your invitation.';
+        }
+      });
+    } on CodeLookupException {
+      if (!mounted) return;
+      if (_bride.text.trim().isNotEmpty && _groom.text.trim().isNotEmpty) {
+        await _open(provider, legacyCode);
+      } else {
+        setState(() => _searchMessage = "Couldn't search just now. Enter both names, or try again.");
+      }
+    } finally {
+      if (mounted) setState(() => _resolving = false);
+    }
+  }
+
+  /// Opens a wedding by its code and closes this screen once it's showing.
+  Future<void> _open(WeddingConfigProvider provider, String code) async {
+    final navigator = Navigator.of(context);
+    await provider.loadWedding(code);
+    // Found: close this screen so the wedding is the only thing showing,
+    // not a page on top of it.
+    if (mounted && provider.isLoaded && provider.config != null) {
+      navigator.popUntil((route) => route.isFirst);
+    }
+  }
+
+  static String _longDate(String ymd) {
+    final p = ymd.split('-').map(int.tryParse).toList();
+    if (p.length != 3 || p.contains(null)) return ymd;
+    return '${_months[p[1]! - 1]} ${p[2]}, ${p[0]}';
   }
 
   // Looking up a typed wedding code with the backend, before loading it.
@@ -84,17 +136,10 @@ class _FindWeddingScreenState extends State<FindWeddingScreen> {
     var target = _target;
     if (provider.isLoading || _resolving || target == null) return;
     FocusScope.of(context).unfocus();
-    final navigator = Navigator.of(context);
-    if (!_byNames) {
-      target = await _codeToLoad(target);
-      if (target == null || !mounted) return;
-    }
-    await provider.loadWedding(target);
-    // Found: close this screen so the wedding is the only thing showing,
-    // not a page on top of it.
-    if (mounted && provider.isLoaded && provider.config != null) {
-      navigator.popUntil((route) => route.isFirst);
-    }
+    if (_byNames) return _searchNames(provider, target);
+    target = await _codeToLoad(target);
+    if (target == null || !mounted) return;
+    await _open(provider, target);
   }
 
   @override
@@ -135,7 +180,11 @@ class _FindWeddingScreenState extends State<FindWeddingScreen> {
                   ],
                   selected: {_byNames},
                   showSelectedIcon: false,
-                  onSelectionChanged: (v) => setState(() => _byNames = v.first),
+                  onSelectionChanged: (v) => setState(() {
+                    _byNames = v.first;
+                    _found = null;
+                    _searchMessage = null;
+                  }),
                 ),
                 const SizedBox(height: 20),
                 if (!_byNames)
@@ -157,14 +206,14 @@ class _FindWeddingScreenState extends State<FindWeddingScreen> {
                     controller: _bride,
                     textCapitalization: TextCapitalization.words,
                     onChanged: (_) => setState(() {}),
-                    decoration: const InputDecoration(border: OutlineInputBorder(), labelText: "Bride's full name"),
+                    decoration: const InputDecoration(border: OutlineInputBorder(), labelText: "Bride's name"),
                   ),
                   const SizedBox(height: 12),
                   TextField(
                     controller: _groom,
                     textCapitalization: TextCapitalization.words,
                     onChanged: (_) => setState(() {}),
-                    decoration: const InputDecoration(border: OutlineInputBorder(), labelText: "Groom's full name"),
+                    decoration: const InputDecoration(border: OutlineInputBorder(), labelText: "Groom's name"),
                   ),
                   const SizedBox(height: 12),
                   Row(children: [
@@ -187,9 +236,16 @@ class _FindWeddingScreenState extends State<FindWeddingScreen> {
                       ),
                     ),
                   ]),
+                  const SizedBox(height: 8),
+                  Text(
+                    'First names are enough, and either name works in either box.',
+                    style: TextStyle(fontSize: 12, color: Brand.mutedInk),
+                  ),
                 ],
                 const SizedBox(height: 16),
-                if (_isInvite && !_byNames)
+                if (_byNames && _searchMessage != null)
+                  Text(_searchMessage!, style: const TextStyle(color: Brand.danger), textAlign: TextAlign.center)
+                else if (_isInvite && !_byNames)
                   const Text(
                     "That's an invitation code. Sign in, then choose Join a wedding and enter it there.",
                     style: TextStyle(color: Brand.danger),
@@ -219,9 +275,29 @@ class _FindWeddingScreenState extends State<FindWeddingScreen> {
                             width: 20,
                             child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
                           )
-                        : const Text('Find wedding'),
+                        : Text(_byNames ? 'Search' : 'Find wedding'),
                   ),
                 ),
+                if (_byNames && _found != null && _found!.results.isNotEmpty) ...[
+                  const SizedBox(height: 20),
+                  Text(
+                    _found!.results.length == 1
+                        ? '1 wedding found'
+                        : '${_found!.results.length} weddings found${_found!.tooBroad ? '. Showing the first 10: add a surname to narrow it down.' : ''}',
+                    style: TextStyle(fontSize: 13, color: Brand.mutedInk),
+                  ),
+                  const SizedBox(height: 8),
+                  for (final w in _found!.results)
+                    Card(
+                      key: ValueKey('search-result-${w.code}'),
+                      child: ListTile(
+                        title: Text(w.coupleName),
+                        subtitle: Text([if (w.weddingDate.isNotEmpty) _longDate(w.weddingDate), if (w.location.isNotEmpty) w.location].join(' · ')),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: provider.isLoading ? null : () => _open(provider, w.code),
+                      ),
+                    ),
+                ],
               ],
             ),
           ),

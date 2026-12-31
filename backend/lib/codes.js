@@ -17,6 +17,11 @@
 //     INVITE_ALPHABET, shown as "ABCD-EFGH", typed in any case with or
 //     without the dash.
 //
+// Name search (searchWeddingsByNames): guests who don't have the code find a
+// published wedding by the couple's names and the wedding month. Partial
+// names, any case, accents ignored, either partner's name in either box.
+// Older name-based codes are still found by building that code.
+//
 // Used by routes/codes.js (/api/codes), routes/members.js (joining) and
 // routes/wedding.js (the public site).
 
@@ -80,9 +85,12 @@ function weddingCodeCandidates(value) {
 }
 
 // Published sites are public. Sites published before the isPublished flag
-// existed have no flag and stay public (as web/src/lib/publicWedding.ts).
+// existed are live once completed: the same rule as isLive in
+// web/src/lib/publicWedding.ts and WeddingConfig.isPublished in the app.
 function isPublished(data) {
-  return typeof (data || {}).isPublished === 'boolean' ? data.isPublished : true;
+  const d = data || {};
+  if (typeof d.isPublished === 'boolean') return d.isPublished;
+  return !!(d.formCompleted || d.isSubmitted);
 }
 
 // The wedding with this code, or null: { id, data }. Firestore reads only.
@@ -101,6 +109,100 @@ async function isWeddingCodeTaken(db, code, weddingId) {
   return snap.docs.some((d) => d.id !== weddingId);
 }
 
+// ── Name search ────────────────────────────────────────────────────────────
+
+const MAX_RESULTS = 10;
+// Weddings read for one month before names are matched. Far more than any
+// month holds today; a cap keeps one search cheap.
+const MAX_SCANNED = 1000;
+
+// Lower case, accents dropped, split into words: "Zoë O'Brien" -> ["zoe", "obrien"].
+function nameWords(value) {
+  return asText(value)
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/['’.]/g, '')
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean);
+}
+
+// "2027", "6" -> { year: 2027, month: 6 }, or null.
+function parseMonth(year, month) {
+  const y = Number(year);
+  const m = Number(month);
+  if (!Number.isInteger(y) || y < 1900 || y > 2200 || !Number.isInteger(m) || m < 1 || m > 12) return null;
+  return { year: y, month: m };
+}
+
+// The code older weddings got from both full names and the month
+// (web/src/lib/generateSlug.ts): "priya-shah-arjun-rao-2027-06".
+function legacyNameCode(bride, groom, year, month) {
+  const norm = (s) => asText(s).trim().toLowerCase().replace(/\s+/g, '-');
+  return `${norm(bride)}-${norm(groom)}-${year}-${String(month).padStart(2, '0')}`;
+}
+
+// Every word typed starts a word of the couple's names, in any order and in
+// either box: "pri", "rao" find Priya Shah & Arjun Rao.
+function namesMatch(typedWords, data) {
+  const words = [...nameWords(data.brideName), ...nameWords(data.groomName)];
+  return typedWords.every((t) => words.some((w) => w.startsWith(t)));
+}
+
+// What a guest sees in the list: enough to recognise the couple, and the
+// code that opens the wedding. A password-protected site keeps its place.
+function searchResult(data) {
+  const names = [data.brideName, data.groomName].map((n) => asText(n).trim()).filter(Boolean);
+  return {
+    code: data.websiteSlug,
+    coupleName: names.join(' & '),
+    weddingDate: asText(data.weddingDate),
+    location: data.enablePassword ? '' : asText(data.weddingLocation).trim(),
+  };
+}
+
+/**
+ * Published weddings in that month whose couple's names match, best first:
+ * { results: [...], tooBroad }. bride and groom are what the guest typed
+ * (either may be empty, but at least two letters in all).
+ */
+async function searchWeddingsByNames(db, { bride, groom, year, month }) {
+  const when = parseMonth(year, month);
+  const typed = [...nameWords(bride), ...nameWords(groom)];
+  if (!when || typed.join('').length < 2) return { results: [], tooBroad: false };
+
+  const mm = String(when.month).padStart(2, '0');
+  const snap = await db.collection('weddingApps')
+    .where('weddingDate', '>=', `${when.year}-${mm}-01`)
+    .where('weddingDate', '<=', `${when.year}-${mm}-31`)
+    .limit(MAX_SCANNED)
+    .get();
+
+  const found = new Map();
+  for (const doc of snap.docs) {
+    const data = doc.data();
+    if (!data.websiteSlug || !isPublished(data) || !namesMatch(typed, data)) continue;
+    found.set(doc.id, data);
+  }
+
+  // An older wedding whose code was made from the names, whatever its date says.
+  if (asText(bride).trim() && asText(groom).trim()) {
+    const legacy = await findWeddingByCode(db, legacyNameCode(bride, groom, when.year, when.month));
+    if (legacy && legacy.data.websiteSlug && isPublished(legacy.data)) found.set(legacy.id, legacy.data);
+  }
+
+  // Whole-word matches first, then by date and name.
+  const exactness = (d) => {
+    const words = [...nameWords(d.brideName), ...nameWords(d.groomName)];
+    return typed.filter((t) => words.includes(t)).length;
+  };
+  const sorted = [...found.values()].sort((a, b) =>
+    exactness(b) - exactness(a)
+    || asText(a.weddingDate).localeCompare(asText(b.weddingDate))
+    || asText(a.brideName).localeCompare(asText(b.brideName)));
+  return { results: sorted.slice(0, MAX_RESULTS).map(searchResult), tooBroad: sorted.length > MAX_RESULTS };
+}
+
 module.exports = {
   INVITE_LENGTH,
   INVITE_ALPHABET,
@@ -114,4 +216,7 @@ module.exports = {
   isPublished,
   findWeddingByCode,
   isWeddingCodeTaken,
+  nameWords,
+  legacyNameCode,
+  searchWeddingsByNames,
 };

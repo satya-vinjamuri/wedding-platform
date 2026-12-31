@@ -4,6 +4,8 @@ const admin = require('firebase-admin');
 const db = require('../firebase/firebase'); // also initializes firebase-admin
 const { canEditWedding, roleInWedding } = require('../lib/roles');
 const columnMatch = require('../lib/columnMatch');
+const email = require('../lib/email');
+const reminders = require('../lib/reminders');
 const {
   normalizeName,
   nameMatches,
@@ -734,6 +736,83 @@ router.get('/:slug/summary', requireOwner, async (req, res) => {
   } catch (error) {
     console.error('Error building RSVP summary:', error);
     return res.status(500).json({ error: 'Failed to build RSVP summary.' });
+  }
+});
+
+// ---------- Reminder emails (lib/reminders.js, lib/email.js) ----------
+// Sent by WedDesigner (from RSVP_FROM_EMAIL) to invitations that haven't
+// replied, never after RSVPs close.
+
+// GET /mine/reminders: whether email is set up, and who a reminder would reach.
+router.get('/:slug/reminders', requireOwner, async (req, res) => {
+  try {
+    const snap = await req.guestsRef.get();
+    const guests = snap.docs.map((d) => ({ id: d.id, data: d.data() || {} }));
+    const data = req.weddingData || {};
+    return res.json({
+      configured: email.isConfigured(email.emailConfig()),
+      from: email.address(email.emailConfig().from),
+      repliesTo: reminders.replyToOf(data) || null,
+      blocked: reminders.blockedReason(data, isLive),
+      due: reminders.dueInvitations(guests).length,
+      withoutEmail: reminders.waitingWithoutEmail(guests),
+      remindAgainDays: reminders.REMIND_AGAIN_DAYS,
+      autoReminders: !!(data.rsvpSettings && data.rsvpSettings.autoReminders),
+      autoDaysBefore: reminders.AUTO_DAYS_BEFORE,
+    });
+  } catch (error) {
+    console.error('Error checking reminders:', error);
+    return res.status(500).json({ error: 'Could not check reminders.' });
+  }
+});
+
+// POST /mine/reminders/send: remind every invitation due now.
+router.post('/:slug/reminders/send', requireOwner, async (req, res) => {
+  const config = email.emailConfig();
+  if (!email.isConfigured(config)) {
+    return res.status(503).json({ error: "Reminder emails aren't set up yet. Use your own email for now." });
+  }
+  const blocked = reminders.blockedReason(req.weddingData || {}, isLive);
+  if (blocked) return res.status(409).json({ error: blocked });
+  try {
+    const result = await reminders.remindWedding(
+      { data: req.weddingData, guestsRef: req.guestsRef },
+      { siteUrl: config.siteUrl, send: (msgs) => email.sendEmails(config, msgs), serverTime: () => admin.firestore.FieldValue.serverTimestamp() },
+    );
+    return res.json(result);
+  } catch (error) {
+    console.error('Error sending reminders:', error);
+    return res.status(500).json({ error: 'Could not send the reminders. Please try again.' });
+  }
+});
+
+// POST /reminders/run: the daily automatic reminders, for weddings that
+// switched them on. Called by a scheduled job with the X-Cron-Secret header
+// (CRON_SECRET).
+router.post('/reminders/run', async (req, res) => {
+  const secret = (process.env.CRON_SECRET || '').trim();
+  if (!secret || req.headers['x-cron-secret'] !== secret) return res.status(401).json({ error: 'Not allowed.' });
+  const config = email.emailConfig();
+  if (!email.isConfigured(config)) return res.status(503).json({ error: 'Email is not set up (AWS SES settings).' });
+  try {
+    const now = new Date();
+    const snap = await db.collection('weddingApps').where('rsvpSettings.autoReminders', '==', true).get();
+    const report = [];
+    for (const doc of snap.docs) {
+      const data = doc.data() || {};
+      const stage = reminders.autoStageDue(data, now);
+      if (stage === null || reminders.blockedReason(data, isLive, now)) continue;
+      const result = await reminders.remindWedding(
+        { data, guestsRef: doc.ref.collection('guests') },
+        { siteUrl: config.siteUrl, send: (msgs) => email.sendEmails(config, msgs), now: now.getTime(), serverTime: () => admin.firestore.FieldValue.serverTimestamp() },
+      );
+      await doc.ref.set({ rsvpRemindersSent: { [String(stage)]: now.toISOString() } }, { merge: true });
+      report.push({ weddingId: doc.id, stage, ...result });
+    }
+    return res.json({ weddings: report.length, report });
+  } catch (error) {
+    console.error('Error running automatic reminders:', error);
+    return res.status(500).json({ error: 'Automatic reminders failed.' });
   }
 });
 

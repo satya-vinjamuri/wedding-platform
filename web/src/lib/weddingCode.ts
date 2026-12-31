@@ -12,6 +12,19 @@ export async function resolveCode(typed: string): Promise<{ kind: "wedding" | "i
     return res.json();
 }
 
+export type WeddingSearchResult = { code: string; coupleName: string; weddingDate: string; location: string };
+
+/**
+ * Published weddings by the couple's names (partial, any case, either box)
+ * and the wedding month. The matching is the backend's (backend/lib/codes.js),
+ * the same the app uses; older name-based codes are found too.
+ */
+export async function searchWeddings(q: { bride: string; groom: string; year: string; month: string }): Promise<{ results: WeddingSearchResult[]; tooBroad: boolean }> {
+    const res = await fetch(`/api/codes/search?${new URLSearchParams(q)}`, { cache: "no-store" });
+    if (!res.ok) throw new Error("Couldn't search");
+    return res.json();
+}
+
 /**
  * Whether another wedding already has this code. ownerUid is the wedding
  * being edited, which may keep its own code (even an older name-based one).
