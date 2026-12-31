@@ -15,12 +15,17 @@ import '../services/members_service.dart';
 /// Guests can still open a wedding by its code without an account; that path
 /// stays in [WeddingConfigProvider]. Everything here needs an account.
 class AccountProvider extends ChangeNotifier {
-  AccountProvider({AuthService? auth, MembersService? members})
+  AccountProvider({AuthService? auth, MembersService? members, Future<void> Function()? beforeSignOut})
       : _auth = auth ?? AuthService(),
-        _members = members ?? MembersService();
+        _members = members ?? MembersService(),
+        _beforeSignOut = beforeSignOut;
 
   final AuthService _auth;
   final MembersService _members;
+
+  /// Runs while still signed in, e.g. so this phone stops getting the
+  /// account's pushes (PushService.unregister).
+  final Future<void> Function()? _beforeSignOut;
 
   static const _prefKeyWedding = 'selected_wedding_id';
 
@@ -199,6 +204,11 @@ class AccountProvider extends ChangeNotifier {
 
   Future<void> signOut() async {
     final uid = _user?.uid;
+    try {
+      await _beforeSignOut?.call();
+    } catch (_) {
+      // Signing out never waits on this.
+    }
     await _auth.signOut();
     _user = null;
     _weddings = const [];

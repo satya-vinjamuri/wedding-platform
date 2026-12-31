@@ -321,7 +321,7 @@ The Next.js wizard (`src/components/mobile/*.tsx`) is the source of truth for sc
 
 ### 7.1 Keep What's Useful
 - `/api/wedding/:code` endpoint — keep this, it's used by the public web site
-- `/send-blast` push notification endpoint — keep and possibly improve
+- Push notifications: OneSignal `/send-blast` replaced by Firebase Cloud Messaging (`backend/routes/push.js`)
 - Remove `/api/generate-app` entirely
 
 ### 7.2 Clean Up Infrastructure

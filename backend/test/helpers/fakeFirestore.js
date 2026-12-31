@@ -119,8 +119,9 @@ function createDb(seed = {}) {
 }
 
 // Tokens are 'token-<uid>'; users holds what auth().getUser returns.
-function fakeAdmin({ users = {} } = {}) {
+function fakeAdmin({ users = {}, messaging = null } = {}) {
   return {
+    messaging: () => messaging,
     auth: () => ({
       verifyIdToken: async (t) => {
         const m = /^token-(.+)$/.exec(t || '');
