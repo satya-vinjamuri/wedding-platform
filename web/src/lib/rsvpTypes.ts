@@ -14,6 +14,8 @@ export interface RsvpSettings {
     smallWeddingNote?: boolean;
     /** Stop guests changing replies after the RSVP deadline (default on). */
     lockAtDeadline?: boolean;
+    /** Email guests who haven't replied, from WedDesigner, 14 and 3 days before the deadline. */
+    autoReminders?: boolean;
 }
 
 export const defaultRsvpSettings: RsvpSettings = { mealOptions: [], events: {}, smallWeddingNote: false, lockAtDeadline: true };
