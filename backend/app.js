@@ -9,8 +9,6 @@ const galleryRoute = require('./routes/gallery');
 console.log('[debug] required routes/gallery');
 const rsvpRoute = require('./routes/rsvp');
 console.log('[debug] required routes/rsvp');
-const { sendBlastNotification } = require('./routes/sendNotification'); // ✅ Import the correct function
-console.log('[debug] required routes/sendNotification');
 require('dotenv').config();
 console.log('[debug] dotenv configured');
 
@@ -54,26 +52,6 @@ app.post('/api/registry/stripe/webhook', express.raw({ type: 'application/json',
 );
 app.use(express.json());
 
-// ✅ Fixed send-blast route
-app.post('/send-blast', async (req, res) => {
-  console.log(req.body);
-  const { title, body, weddingCode } = req.body;
-
-  const topic = weddingCode || 'all_users';
-
-  try {
-    const result = await sendBlastNotification(title, body, topic);
-    if (result.success) {
-      res.status(200).send(result);
-    } else {
-      res.status(500).send(result);
-    }
-  } catch (error) {
-    console.error('❌ Error in sendBlastNotification handler:', error);
-    res.status(500).send({ success: false, error });
-  }
-});
-
 // NOTE: /api/generate-app (per-couple ZIP export) was removed — the Flutter
 // app now reads WeddingConfig from Firestore at runtime instead of being
 // compiled per couple. See REFACTOR_ROADMAP.md Phase 7.
@@ -84,6 +62,8 @@ app.use('/api/gallery', galleryRoute); // Server-side proxy for the Drive galler
 app.use('/api/rsvp', rsvpRoute);
 // Roles per wedding and invitations; chats use these. See routes/members.js.
 app.use('/api/members', require('./routes/members'));
+// Push notifications (Firebase Cloud Messaging): routes/push.js.
+app.use('/api/push', require('./routes/push'));
 // Wedding codes and invitation codes: what a typed code opens, and whether a
 // wedding code is free. The rules live in lib/codes.js. See routes/codes.js.
 app.use('/api/codes', require('./routes/codes'));
